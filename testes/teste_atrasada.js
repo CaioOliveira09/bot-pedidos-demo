@@ -1,0 +1,21 @@
+// 17/12 — mensagem com mais de 3 h de atraso não recebe resposta automática.
+const fs=require('fs'),path=require('path');const DIR=process.argv[2];
+const RealDate=Date;const T=new RealDate('2026-12-17T11:00:00-03:00').getTime();global.Date=class extends RealDate{constructor(...a){if(a.length===0)super(T);else super(...a);}static now(){return T;}};
+const sub1=JSON.parse(fs.readFileSync(path.join(DIR,fs.readdirSync(DIR).find(f=>f.includes('SUB 01'))),'utf8'));
+const det=sub1.nodes.find(n=>n.name==='Atendimento determinístico do cliente').parameters.jsCode;
+const B30={codigo:'30B',tipo:'BRANCO',quantidadeOvos:30,nome:'30 ovos Brancos',preco:25.5,ativo:true,estoqueLivre:60};
+const CF={aceitarPedidos:true,controleEstoqueAtivo:true,pixAtivo:true,pixCopiaECola:true,chavePix:'x',pixNomeRecebedor:'X',pagamentoNaEntrega:false,atendimento24h:false,atendimentoSegSexInicio:8,atendimentoSegSexFim:16,atendimentoSabInicio:7.5,atendimentoSabFim:9,opcoesDataEntrega:3,tiposOvos:[{codigo:'BRANCO',nome:'Ovos Brancos',ativoMenu:true}],catalogoProdutos:[B30]};
+const run=(m,ts)=>{const nodes={'CONFIGURAÇÃO - EDITE AQUI':CF,'Dados':{message:m,chatId:'5599900000000@c.us',pushName:'Cliente'},'Preparar histórico do cliente':{historicoEncontrado:false},'Pedidos do cliente (bot)':{pedidos:[],primeira_vez:0}};
+ if(ts!==undefined) nodes['Webhook']={body:{payload:{timestamp:ts}}};
+ const $=n=>{if(!(n in nodes))throw new Error('nó '+n);return{item:{json:nodes[n]},first:()=>({json:nodes[n]}),all:()=>[].concat(nodes[n]).map(j=>({json:j}))};};
+ return new Function('$','$json','$input',det)($,{estadoPedidoRaw:''},{all:()=>[]})[0].json;};
+let ok=0,f=0;const t=(c,n)=>{if(c){ok++;console.log('  ✔',n)}else{f++;console.log('  ✘',n)}};
+const s=x=>Math.floor((T-x)/1000);
+t(run('oi',s(4*3600e3)).acao==='silencio','"oi" com 4 h de atraso (segundos): silêncio');
+t(run('oi',T-4*3600e3).acao==='silencio','"oi" com 4 h de atraso (milissegundos): silêncio');
+t(run('quero 2 bandejas',s(21*24*3600e3)).acao==='silencio','pedido de 3 semanas atrás: silêncio');
+t(run('oi',s(2*3600e3)).acao==='responder','"oi" com 2 h de atraso: responde');
+t(run('oi',s(10e3)).acao==='responder','"oi" agora: responde');
+t(run('oi').acao==='responder','sem hora (Devolver e responder antigo / simulador): responde');
+t(run('oi',0).acao==='responder','hora zerada: responde');
+console.log(f?`FALHAS: ${f}`:`TODOS OS ${ok} TESTES PASSARAM`);

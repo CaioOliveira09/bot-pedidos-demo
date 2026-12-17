@@ -1,0 +1,8 @@
+{
+  "name": "bot-pedidos-whatsapp-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Demonstração do motor de atendimento de um bot de pedidos pelo WhatsApp (regras + IA leitora), com simulador e testes",
+  "scripts": { "test": "node testes/rodar_todos.js", "varrer-segredos": "node scripts/varrer_segredos.js" },
+  "engines": { "node": ">=18" }
+}

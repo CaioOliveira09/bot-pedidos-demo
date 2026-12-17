@@ -1,0 +1,6 @@
+node_modules/
+sessoes_cli/
+.tmp_testes/
+.env
+*.env
+clientes_falsos_ruins_*.json
