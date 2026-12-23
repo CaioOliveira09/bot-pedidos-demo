@@ -4,12 +4,78 @@ Motor de atendimento de um bot que **vende e agenda entregas pelo WhatsApp**, fe
 Aqui está numa versão de demonstração: loja, cidade, pessoas e números são **fictícios** ("Granja Exemplo", em "Itaverde").
 
 ## O que o bot faz
-- Atende por **menu numerado** (1️⃣ 2️⃣ 3️⃣) e também entende **texto livre**: "quero 2 pra quinta", "na verdade 3", "esquece, quero sábado", gírias e abreviações.
-- Monta o pedido: quantidade, endereço (com complemento, referência, link do mapa), quem recebe e **dia de entrega** (só datas com entrega disponível, respeitando horário de corte).
-- Pagamento por **Pix copia e cola** com o valor já preenchido.
-- Sabe quando chamar uma pessoa: reclamação, cliente irritado, pedido grande, endereço fora da área, 3 "não entendi" seguidos.
-- **IA só como leitora**: quando a mensagem é confusa, um modelo de linguagem preenche um formulário (rua, número, nome…). Cada campo precisa estar escrito na mensagem do cliente; preço, estoque e datas nunca vêm da IA, e a IA nunca confirma pedido. Quem responde é sempre o código.
-- Proteções: não responde duas vezes a mesma mensagem (execução presa), não responde sozinho mensagem com mais de 3 h de atraso, limite de mensagens por minuto.
+
+### 1. Conversa do jeito que o cliente escreve
+Dá para pedir só com números (1️⃣ 2️⃣ 3️⃣) ou escrevendo normalmente. Os dois jeitos podem ser misturados na mesma conversa.
+
+| O cliente escreve | O bot entende |
+|---|---|
+| `quero 2 pra quinta` | quantidade **e** dia, já na primeira mensagem |
+| `qro 2 bdj p qui` | gírias e abreviações |
+| `na verdade 3` | corrige a quantidade e continua de onde estava |
+| `o de sempre` | oferece repetir o último pedido |
+| `entregam hoje?` | responde e mostra as datas disponíveis |
+| `menu` no meio do pedido | pergunta antes de descartar o carrinho |
+
+### 2. Monta o pedido completo
+- **Quantidade e estoque:** calcula o total e avisa se pedirem mais do que há disponível.
+- **Endereço:** separa rua, número, bairro e complemento; pede só o que faltou; aceita link do mapa; reconhece condomínio, local de trabalho e zona rural.
+- **Dia de entrega:** oferece só datas possíveis, respeitando os dias de entrega, o horário de corte e os dias bloqueados (feriado, folga).
+- **Recado para o entregador:** "Ana, pode deixar na portaria" vira nome **+** observação.
+- **Resumo final:** nada é gravado sem o cliente conferir e confirmar.
+
+### 3. Cobra por Pix
+Gera o **Pix copia e cola** com o valor já preenchido, em uma mensagem separada, fácil de copiar. Se o cliente diz "paguei", o dono é avisado para conferir: o bot nunca dá um pagamento como recebido sozinho.
+
+### 4. Cuida do pedido depois da compra
+- "Cadê meu pedido?" → responde com a data e a situação do pagamento.
+- "Quero cancelar" → sempre pergunta antes.
+- "Muda meu pedido pra sábado" → passa para uma pessoa, sem criar um pedido duplicado.
+
+### 5. Sabe a hora de chamar uma pessoa
+| Situação | O que acontece |
+|---|---|
+| Produto com problema | pede uma foto e avisa o responsável |
+| Cliente irritado | chama uma pessoa na hora |
+| Pedido grande (15 bandejas ou mais) | segue o pedido e avisa o responsável para conferir o estoque |
+| Endereço fora da área | explica com educação e registra a procura |
+| 3 "não entendi" seguidos | para de insistir e chama uma pessoa |
+
+### 6. Usa IA com limites
+As regras em código vêm primeiro. A IA só entra quando a mensagem é confusa, e apenas como **leitora**:
+- preenche um formulário (rua, número, bairro, nome…) ou aponta qual opção do menu o cliente quis;
+- cada dado de endereço ou nome precisa **estar escrito na mensagem do cliente**, senão é descartado;
+- preço, estoque e datas nunca vêm dela, e ela **não confirma pedido**;
+- quem escreve a resposta é sempre o código.
+
+### 7. Aguenta falhas
+- Não responde de novo uma mensagem antiga que ficou presa e chegou atrasada.
+- Não responde sozinho mensagem com mais de 3 h de atraso (por exemplo, depois de o servidor ficar desligado): ela espera uma pessoa liberar.
+- Registra o que não entendeu, para o bot ser melhorado com casos reais.
+
+## Exemplo de conversa
+Saída do simulador, encurtada:
+```
+Cliente: quero 2 pra quinta
+Bot:     Anotei: 2x 30 ovos Brancos 👍
+         📅 Quinta, 12/11 — 18h às 21h
+         Total: R$ 51,00
+         Informe o endereço completo para entrega em Itaverde/SP.
+
+Cliente: na verdade 3
+Bot:     Trocado! 👍 Agora são 3x 30 ovos Brancos — total R$ 76,50.
+
+Cliente: Rua das Flores, 100, Centro
+Bot:     Qual é o nome de quem vai receber o pedido?
+
+Cliente: Ana, pode deixar na portaria
+Bot:     Resumo do seu pedido Granja Exemplo
+         3x 30 ovos Brancos — R$ 76,50
+         Entrega: Quinta, 12/11 — 18h às 21h
+         Endereço: Rua das Flores, 100, Centro - obs: pode deixar na portaria
+         Recebedor: Ana
+         1️⃣ Sim, confirmar pedido  2️⃣ Alterar dados  3️⃣ Cancelar
+```
 
 ## Como é a arquitetura (no projeto real)
 ```
@@ -23,7 +89,7 @@ Este repositório contém **só o motor de atendimento** (`bot/det.js`, o códig
 ```
 npm test                       # 13 suítes + 1.000 clientes falsos
 cd simulador
-bash conv.sh S1 -- oi 1 2 "Rua das Flores, 100, Centro" Ana 1
+V=20 bash conv.sh S1 -- "quero 2 pra quinta" "na verdade 3" "Rua das Flores, 100, Centro" "Ana, pode deixar na portaria" 1
 node bot_cli.js S2 "quero 2 pra quinta" --hora 2026-11-10T10:00
 ```
 O simulador não manda mensagem nenhuma: sem WhatsApp, sem n8n, sem IA paga (a IA é simulada como "não entendeu").
