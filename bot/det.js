@@ -1352,6 +1352,35 @@ if (humano || (st.etapa==='menu' && msg==='4')) {
     return response(`Certo! 😊 Passei pra Marta o seu pedido *#${pa29.numero_pedido}* com o que você quer mudar. Ela confere e te responde por aqui.`);
   }
 }
+// 23/12 — "entregam em Pinda amanhã?", "conseguem entregar no centro da China?": antes de responder sobre o DIA, olha o LUGAR.
+// Cidade vizinha conhecida: explica e avisa a Marta da procura. Lugar longe: só explica. Lugar que o bot não conhece: não diz "Sim".
+const LONGE32='china|japao|coreia|india|russia|africa|europa|asia|portugal|espanha|franca|italia|alemanha|inglaterra|londres|paris|estados unidos|eua|usa|canada|mexico|argentina|chile|uruguai|paraguai|bolivia|peru|colombia|lua|marte|exterior|outro pais|outro estado|outros estados|outra cidade|outras cidades|todo (?:o )?brasil|brasil todo|brasil inteiro|belo horizonte|bh|curitiba|porto alegre|florianopolis|salvador|recife|fortaleza|manaus|belem|brasilia|goiania|campinas|santos|guarulhos|sorocaba|ribeirao preto|ubatuba|caraguatatuba|minas gerais|minas|bahia|parana|santa catarina|rio grande do sul|espirito santo|ceara|pernambuco|goias|mato grosso|amazonas';
+const SOLUGAR32=`(?=\\s*$|\\s+(?:hoje|amanha|depois|ate|no|na|nesse|nessa|neste|nesta|de|pela|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia|tambem|sp|rj|mg|k+|rs+|ha(?:ha)*h?|por|voces|voce|entrega|entregam|consegue|conseguem|da|tem)\\b)`;
+function lugarFora32(){
+  const n=r26;
+  if (/\bitaverde\b/.test(n) || /\b(rua|r|av|avenida|travessa|tv|estrada|alameda|rodovia|praca|bairro|jardim|jd|vila|vl|parque|pq|residencial|condominio|cond|chacara|sitio)\b/.test(n)) return null;
+  if (!/\b(entreg\w*|levam?|levar|mandam?|mandar|envi\w*|cheg(?:a|am|ar)|vende[mr]?|quero|queria|atende[mr]?|moro|sou d[aeo]|fico|estou|to)\b/.test(n)) return null;
+  const cid={...NOMES_CIDADE29,'sao jose':'São José dos Campos',sp:'São Paulo'}, nomesDeGente=['lorena','aparecida','roseira'];
+  for (const k of Object.keys(cid).sort((a,b)=>b.length-a.length)) {
+    const prep=nomesDeGente.includes(k) ? '(?:em|ate|sou de)' : '(?:em|no|na|ate|sou d[aeo]|pra|para|pro)';
+    if (new RegExp(`\\b${prep}\\s+(?:o |a )?${k}\\b${SOLUGAR32}`).test(n)) return {cidade:cid[k]};
+  }
+  if (/\b(?:pra|para)\s+(?:o |a )?(?:salvador|santos|belem)\b/.test(n)) return null; // pode ser nome de quem recebe
+  return new RegExp(`\\b(?:em|no|na|nos|nas|ate|d[aeo]s?|pra|para|pro)\\s+(?:o |a |os |as )?(?:${LONGE32})\\b${SOLUGAR32}`).test(n) ? {cidade:''} : null;
+}
+function lugarDesconhecido32(){
+  return /\b(?:em|no|na|ate|pro|pra|para)\s+(?!(?:a|o|as|os|casa|minha|meu|mesm[oa]|fim|final|dia|manha|tarde|noite|hora|horario|feriado|natal|ano|portao|portaria|porta|hoje|amanha|depois|semana|proxim[oa]|trabalho|mim|ele|ela|quant\w*|que|segunda|terca|quarta|quinta|sexta|sabado|domingo|itaverde|entreg\w*|cheg\w*|pedir|receber|ser|\d+)\b)[a-z]{3,}/.test(r26);
+}
+if (c.aceitarPedidos===true && (!ETAPAS_TEXTO.has(st.etapa) || st.etapa==='endereco')) {
+  const l32=lugarFora32();
+  if (l32) {
+    if (l32.cidade) FORA29=l32.cidade;
+    const topo=l32.cidade
+      ? `Poxa, por enquanto a gente entrega somente em *Itaverde/SP* 😕 Já avisei a Marta que tem gente querendo em *${l32.cidade}*.`
+      : 'Até lá a gente ainda não chega 😅 Por enquanto a entrega é somente em *Itaverde/SP*.';
+    return response(`${topo}\n\nSe tiver um endereço em Itaverde (trabalho, casa de parente), dá pra entregar lá 😊\n\n${st.etapa==='confirmacao' ? resumo() : promptAtual()}`);
+  }
+}
 // 26/10 (3) — "entrega hoje?", "entregam sábado?" fora do pedido: responde e mostra as datas com número.
 {
   const ociosa0=['menu','pos_pedido','precos','info_entrega','data_pre'].includes(st.etapa);
@@ -1364,7 +1393,7 @@ if (humano || (st.etapa==='menu' && msg==='4')) {
     if (dtx) {
       let topo='';
       if (dtx==='indisp') topo = hojeQ ? 'Hoje não tem mais entrega 😕' : 'Nesse dia não tem entrega 😕';
-      else { const o=odInfo(dtx); const j=odDias(c).find(x=>Number(x.dia)===new Date(Number(dtx.slice(0,4)),Number(dtx.slice(5,7))-1,Number(dtx.slice(8,10))).getDay())||{}; topo=`Sim! 😊 Tem entrega *${odRotulo(o)}*${o.hoje && Number(j.corte)>0 ? ` (pedidos até ${j.corte}h)` : ''}.`; }
+      else { const o=odInfo(dtx); const j=odDias(c).find(x=>Number(x.dia)===new Date(Number(dtx.slice(0,4)),Number(dtx.slice(5,7))-1,Number(dtx.slice(8,10))).getDay())||{}; topo=`${lugarDesconhecido32() ? 'Em *Itaverde/SP*, tem' : 'Sim! 😊 Tem'} entrega *${odRotulo(o)}*${o.hoje && Number(j.corte)>0 ? ` (pedidos até ${j.corte}h)` : ''}.`; }
       st=fresh('data_pre');
       return response(`${topo}\n\n${promptDataPre()}`);
     }
@@ -1375,7 +1404,7 @@ if (humano || (st.etapa==='menu' && msg==='4')) {
     const ops=odDatasDisponiveis(Number(c.opcoesDataEntrega)||3);
     const dtx=hojeQ ? (ops.find(o=>o.hoje)?.data || 'indisp') : dataPorTexto(msgOriginal);
     if (dtx) {
-      const txt = dtx==='indisp' ? `${hojeQ ? 'Hoje não tem mais entrega' : 'Nesse dia não tem entrega'} 😕 Entregamos ${textoDiasEntrega()}.` : `Sim! 😊 Tem entrega *${odRotulo(odInfo(dtx))}*. Você escolhe o dia logo antes do resumo do pedido.`;
+      const txt = dtx==='indisp' ? `${hojeQ ? 'Hoje não tem mais entrega' : 'Nesse dia não tem entrega'} 😕 Entregamos ${textoDiasEntrega()}.` : `${lugarDesconhecido32() ? 'Em *Itaverde/SP*, tem' : 'Sim! 😊 Tem'} entrega *${odRotulo(odInfo(dtx))}*. Você escolhe o dia logo antes do resumo do pedido.`;
       return response(`${txt}\n\n${promptAtual()}`);
     }
   }

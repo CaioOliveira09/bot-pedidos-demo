@@ -22,6 +22,7 @@ Dá para pedir só com números (1️⃣ 2️⃣ 3️⃣) ou escrevendo normalme
 | `na verdade 3` | corrige a quantidade e continua de onde estava |
 | `o de sempre` | oferece repetir o último pedido |
 | `entregam hoje?` | responde e mostra as datas disponíveis |
+| `entregam na China amanhã?` | olha o lugar antes do dia: não promete entrega fora da área |
 | `menu` no meio do pedido | pergunta antes de descartar o carrinho |
 
 ### 2. Monta o pedido completo
@@ -108,7 +109,7 @@ Este repositório contém **só o motor de atendimento** (`bot/det.js`, o códig
 
 ## Rodar (Node 18+)
 ```
-npm test                       # 15 suítes + 1.000 clientes falsos
+npm test                       # 16 suítes + 1.000 clientes falsos
 cd simulador
 V=20 bash conv.sh S1 -- "quero 2 pra quinta" "na verdade 3" "Rua das Flores, 100, Centro" "Ana, pode deixar na portaria" 1
 node bot_cli.js S2 "quero 2 pra quinta" --hora 2026-11-10T10:00
@@ -125,7 +126,7 @@ Para abrir no computador: `npx serve .` na pasta do projeto.
 - `clientes_falsos.js`: gera milhares de conversas em 13 estilos (direto, informal, com erros de digitação, pedido inteiro numa mensagem, entrega no trabalho, zona rural…) e confere se o pedido gravado bate com a intenção do cliente.
 
 ## English summary
-Order-taking engine of a WhatsApp chatbot built for a small egg-delivery business in Brazil. Customers can use numbered menus or write freely, including slang and typos. The bot builds the order, offers only valid delivery dates, generates a Pix payment code and hands the conversation over to a person when needed. Rules written in code make every decision; an LLM is used only to read confusing messages, and what it extracts is checked against the original text. This repository has the engine, a simulator, 15 test suites and [a page where you can chat with it](https://caiooliveira09.github.io/bot-pedidos-demo/) (in Portuguese). Store, city and people are fictional.
+Order-taking engine of a WhatsApp chatbot built for a small egg-delivery business in Brazil. Customers can use numbered menus or write freely, including slang and typos. The bot builds the order, offers only valid delivery dates, generates a Pix payment code and hands the conversation over to a person when needed. Rules written in code make every decision; an LLM is used only to read confusing messages, and what it extracts is checked against the original text. This repository has the engine, a simulator, 16 test suites and [a page where you can chat with it](https://caiooliveira09.github.io/bot-pedidos-demo/) (in Portuguese). Store, city and people are fictional.
 
 ## Direitos
 Código publicado só para demonstração. **Todos os direitos reservados** — não há licença de uso, cópia ou redistribuição.

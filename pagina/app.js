@@ -108,7 +108,7 @@
   function sugerir(etapa, temPedido) {
     const itens = SUGESTOES[etapa] || (temPedido
       ? ['cadê meu pedido?', 'paguei', 'vieram 3 ovos quebrados', 'quero cancelar']
-      : ['quero 2 pra quinta', 'qro 3 bdj p sab', 'entregam hoje?', 'aceita cartão?']);
+      : ['quero 2 pra quinta', 'qro 3 bdj p sab', 'entregam hoje?', 'entregam na China amanhã?', 'aceita cartão?']);
     $('sugestoes').replaceChildren(...itens.map(t => {
       const b = criar('button', '', t); b.type = 'button'; b.addEventListener('click', () => mandar(t)); return b;
     }));
