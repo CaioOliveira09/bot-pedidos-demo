@@ -101,6 +101,8 @@ Este repositório contém **só o motor de atendimento** (`bot/det.js`, o códig
 
 **Silêncio é melhor que resposta atrasada.** Se o servidor fica desligado e volta, o WhatsApp entrega tudo de uma vez. Responder "bom dia" a uma mensagem de ontem confunde mais do que ajuda, então mensagem com mais de 3 h espera uma pessoa liberar.
 
+**Só um "sim" limpo fecha o pedido.** "Ok, sábado", "sim, 3 bandejas" e "beleza, vou ver com meu marido" começam com "sim", mas não são um sim. O bot aplica a mudança e mostra o resumo de novo, ou espera.
+
 **Na dúvida, perguntar.** Se sábado é dia 14 e o cliente escreve "quero 14 sabado", podem ser 14 bandejas ou o dia 14. O bot não adivinha: pergunta a quantidade.
 
 **Avisar cedo do pedido grande.** O aviso sai antes de o cliente confirmar, porque depois já é tarde para descobrir que falta estoque.
@@ -109,7 +111,7 @@ Este repositório contém **só o motor de atendimento** (`bot/det.js`, o códig
 
 ## Rodar (Node 18+)
 ```
-npm test                       # 16 suítes + 1.000 clientes falsos
+npm test                       # 17 suítes + 1.000 clientes falsos
 cd simulador
 V=20 bash conv.sh S1 -- "quero 2 pra quinta" "na verdade 3" "Rua das Flores, 100, Centro" "Ana, pode deixar na portaria" 1
 node bot_cli.js S2 "quero 2 pra quinta" --hora 2026-11-10T10:00
@@ -123,10 +125,11 @@ Para abrir no computador: `npx serve .` na pasta do projeto.
 
 ## Testes
 - Suítes por assunto: endereço, datas, Pix, IA leitora, correções no meio do pedido, mensagens atrasadas…
+- `teste_agentes.js`: 357 casos de uma rodada em que dez agentes de IA tentaram quebrar o bot, cada um de um jeito (endereço, datas, pagamento, cliente irritado, mensagem maliciosa…).
 - `clientes_falsos.js`: gera milhares de conversas em 13 estilos (direto, informal, com erros de digitação, pedido inteiro numa mensagem, entrega no trabalho, zona rural…) e confere se o pedido gravado bate com a intenção do cliente.
 
 ## English summary
-Order-taking engine of a WhatsApp chatbot built for a small egg-delivery business in Brazil. Customers can use numbered menus or write freely, including slang and typos. The bot builds the order, offers only valid delivery dates, generates a Pix payment code and hands the conversation over to a person when needed. Rules written in code make every decision; an LLM is used only to read confusing messages, and what it extracts is checked against the original text. This repository has the engine, a simulator, 16 test suites and [a page where you can chat with it](https://caiooliveira09.github.io/bot-pedidos-demo/) (in Portuguese). Store, city and people are fictional.
+Order-taking engine of a WhatsApp chatbot built for a small egg-delivery business in Brazil. Customers can use numbered menus or write freely, including slang and typos. The bot builds the order, offers only valid delivery dates, generates a Pix payment code and hands the conversation over to a person when needed. Rules written in code make every decision; an LLM is used only to read confusing messages, and what it extracts is checked against the original text. This repository has the engine, a simulator, 17 test suites and [a page where you can chat with it](https://caiooliveira09.github.io/bot-pedidos-demo/) (in Portuguese). Store, city and people are fictional.
 
 ## Direitos
 Código publicado só para demonstração. **Todos os direitos reservados** — não há licença de uso, cópia ou redistribuição.

@@ -75,6 +75,8 @@ if (PARTES31.length>1) {
 const h = (() => { const x={ ...($('Preparar histórico do cliente').first().json || {}) };
   if (x.ultimoPedido && typeof x.ultimoPedido==='object') { x.ultimoPedido={ ...x.ultimoPedido }; x.ultimoPedido.endereco=String(x.ultimoPedido.endereco ?? '').replace(/\s+-\s+(?:obs|mapa):.*?(?=\s+-\s+(?:obs|mapa):|,|$)/gi,''); }
   return x; })();
+// 23/12 — corta mensagem gigante e junta espaços/caracteres invisíveis (texto enorme deixava o bot lento).
+d.message=String(d.message ?? '').replace(/[\u200B-\u200F\u2060\uFEFF]/g,'').replace(/[^\S\n]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{3,}/g,'\n\n').slice(0,2000);
 let msg = String(d.message ?? '').trim();
 // 26/10 (3) — 2ª passada: a IA já leu a mensagem que o robô não entendeu.
 let IA26_FEITA=false, IA26_COD='', IA26_RAW='', IA26_USOU=false;
@@ -84,6 +86,7 @@ let msgOriginal = msg;
 let EXTRAS31=[], CONFUSO31=false, PREFIXO31='', IRRITADO31=false, OCORRENCIA31=false;
 // 07/11 — trabalho, área rural, cidades vizinhas.
 var FORA29='';
+var LONGE_DATA32=false, DIA_NEG32=false; // 23/12
 var QTD_PEDIDO29=/\b\d{1,3}\s*(?:bandejas?|band|duzias?|cartelas?)\b|\b(?:uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:bandejas?|duzias?|cartelas?)\b/; // 07/11
 var ETAPAS_PED29=new Set(['repetir','repetir_indisponivel','produto','produto_opcao','quantidade','quantidade_livre','adicionar_outro','endereco_opcao','endereco','bairro','recebedor','pagamento','troco','data_entrega','confirmacao','confirmando','alterar_pre','alter_endereco','alter_bairro','alter_recebedor','alter_pagamento','alter_troco']); // mesma lista de etapasPedido (que é declarada mais abaixo)
 var TRAB29=/\b(clinica|consultorio|loja|empresa|escritorio|farmacia|drogaria|mercado|supermercado|padaria|acougue|escola|colegio|creche|faculdade|hospital|posto|igreja|salao|academia|oficina|restaurante|lanchonete|hotel|fabrica|galpao|deposito|cartorio|prefeitura|trabalho|servico|firma|comercio|shopping)\b/;
@@ -154,17 +157,217 @@ function horario29(t){
   m=n.match(/\b(?:antes d[ao]s?|ate as)\s*(\d{1,2})(?::(\d{2})|h(\d{2})?)?\b/);
   if(m){ const H=Number(m[1])+Number(m[2]||m[3]||0)/60; if(H>=6 && H<=23) return {max:H}; }
   m=n.match(/(?:^|\s)(?:as|pelas|la pelas)\s*(\d{1,2})(?::(\d{2})|h(\d{2})?)?\b/); // 07/11: "quinta às 19h"
-  if(m){ const H=Number(m[1])+Number(m[2]||m[3]||0)/60; if(H>=6 && H<=23) return {min:H}; }
+  if(m){ const H=Number(m[1])+Number(m[2]||m[3]||0)/60; if(H>=6 && H<=23) return {min:H,exato:true}; }
   return null;
 }
 // 07/11 — "sábado, deixa com o porteiro" / "quinta às 19h": guarda o recado junto com o dia.
-const RECADO31=/\b(depois d[ao]s?|antes d[ao]s?|a partir d[ao]s?|apos as|ate as|so (?:de|a|pela|no periodo da) (?:manha|tarde|noite)|(?:de|pela|no periodo da|periodo da) (?:manha|tarde|noite)|a tarde|deixa(?:r)? (?:o pedido |os ovos |as bandejas )?(?:no|na|com|na mao d[ao]) (?:o |a |os |as |minha |meu |um |uma )?(?:portao|portaria|vizinh[oa]|porteiro|zelador|caixa|garagem|janela|muro|grade)|toca(?:r)? (?:a )?campainha|interfone|bate(?:r)? palma|chama(?:r)? no portao|liga(?:r)? quando chegar|me liga quando|avisa(?:r)? quando chegar|tem cachorro|cachorro bravo|facilita|melhor horario|horario melhor|prefiro que|prefiro (?:de|a|pela) (?:manha|tarde)|nao tem ninguem|nao vai ter ninguem|vou estar (?:em casa|trabalhando|fora)|estarei (?:em casa|fora|trabalhando)|so tem gente|tem gente (?:em casa|a partir)|tenho [a-z ]{2,40} (?:as|a|ate as) \d{1,2}|vou sair|nao vou estar|nao estarei|so vou estar|so chego|chego (?:as|a partir))\b/;
+// ===== 23/12 — CORREÇÕES DOS 10 TESTADORES (testes/teste_agentes.js) =====
+function ehRua32(n){ return /\b(rua|r|av|avenida|travessa|tv|estrada|alameda|rodovia|praca|largo|viela|sitio|chacara|fazenda|condominio|cond|edificio|predio|residencial|bairro|jardim|jd|vila|vl|parque|pq|quadra|qd|lote|bloco|bl|apto|ap|apartamento|torre|conjunto)\b/.test(n); }
+// "vinte e duas" → 22 (só os que o resto do código não conhece: 11 a 199).
+function numExt32(t){
+  const U={um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9}, D={vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90}, T={dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19};
+  const u=Object.keys(U).join('|'), dz=Object.keys(D).join('|'), te=Object.keys(T).join('|');
+  return String(t||'').replace(new RegExp(`\\b(?:(cento|cem)(?: e )?)?(?:(${dz})(?: e (${u}))?|(${te})|(?<=cento e )(${u}))\\b|\\bcem\\b`,'g'),(m,ce,d1,u1,t1,u2)=>{
+    const v=(ce||m==='cem'?100:0)+(d1?D[d1]:0)+(u1?U[u1]:0)+(t1?T[t1]:0)+(u2?U[u2]:0); return v ? String(v) : m; });
+}
+// Tira da frase todo número que NÃO é quantidade (hora, data, dinheiro, telefone, pedido, casa...).
+function semNumeroAlheio32(t){
+  return numExt32(norm(String(t||'')).replace(/\s+/g,' '))
+    .replace(/https?:\S+/g,' ').replace(/\b\d{5}-?\d{3}\b/g,' ')
+    .replace(/(?:\(?\d{2}\)?\s*)?\d{4,5}[\s-]?\d{4}\b/g,' tel ')
+    .replace(/\br\$\s*\d+(?:[.,]\d+)?/g,' din ').replace(/\b\d+(?:[.,]\d+)?\s*(?:reais|real|conto|contos|pila)\b/g,' din ')
+    .replace(/\b\d{1,2}\s*[\/]\s*\d{1,2}(?:\s*\/\s*\d{2,4})?\b/g,' data ').replace(/\b\d{1,2}\s*[:h]\s*\d{0,2}\s*(?:h|hs|hrs)?\b/g,' hora ')
+    .replace(/\b(?:as|das|pelas|ate as|apos as|la pelas|depois das|antes das|perto das)\s+\d{1,2}\b/g,' hora ')
+    .replace(/\bdia\s+\d{1,2}\b/g,' data ').replace(/\b\d{1,2}\s+de\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g,' data ')
+    .replace(/\b\d+\s*(?:min|minutos?|horas?|hrs?|anos?|dias?|filhos?|pessoas?|semanas?|vezes|km|metros?)\b/g,' ')
+    .replace(/(?:\b(?:pedido|opcao|opc|casa|numero|n[ºo.])\s*|#\s*)\d+\b/g,' ');
+}
+const NQ32='(\\d{1,3}|uma|um|duas|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)';
+function vq32(x){ return Number(/^\d+$/.test(x) ? x : NUM_PALAVRA[x]); }
+// Lê uma MUDANÇA de quantidade. Devolve {novo}, {casa} (pode ser o nº da casa), {duvida} ou null.
+function mudancaQtd32(simJunto){
+  if (!(st.carrinho||[]).length || catalogo.length!==1 || ehRua32(r26)) return null;
+  if (st.endereco) { const cs=r26.match(/\b(?:numero|casa)(?: da casa)?(?: certo| correto)? (?:e|eh) (\d{1,5})\b/); if (cs) return {casaCerta:cs[1]}; }
+  const q0=Number(st.carrinho[0].q)||0; let x=semNumeroAlheio32(msgOriginal);
+  if (/\d+[.,]\d+/.test(x)) return /bandeja/.test(x) ? {duvida:true} : null;
+  if (/\b(dobra|dobrar|dobro)\b/.test(x)) return {novo:q0*2};
+  // "um/uma" só vale como número quando está no lugar de uma quantidade ("mais uma", "tira uma", "quero uma")
+  x=x.replace(/\b(um|uma)\b(?!\s*(?:bandejas?|cartelas?)?\s*(?:$|[,.;!?]|por favor|so\b|em vez|e nao|a mais|a menos|pra mim|pra minha|pro meu))/g,' ').replace(/(^|[,.;!?]\s*|\b(?:e|eh|foi|tem|so|de)\s+)(?:um|uma)\s*$/,(m,a)=>/so\s*$/.test(a)?m:a);
+  const cue=/\b(na verdade|alias|esquece|deixa pra la|nao quero mais|melhor|muda|mudar|mude|troca|trocar|altera|alterar|corrige|corrigir|ao inves|em vez|no lugar|errei|errado|quis dizer|me enganei|pensando bem|ops|quero|queria|coloca|bota|poe|acrescent\w*|adicion\w*|aument\w*|diminu\w*|reduz\w*|tira|tirar|tire|retira|retirar|mais|menos|sao|faltou|manda|so|apenas)\b/.test(x);
+  const temBand=new RegExp(`\\b${NQ32}\\s*(?:bandejas?|cartelas?)\\b`).test(x);
+  if (!cue && !temBand && !simJunto && !/\bnao\s*,|,\s*nao\b/.test(x)) return null;
+  const B='(?:\\s*(?:bandejas?|cartelas?))?'; let m;
+  if ((m=x.match(new RegExp(`\\bnao quero mais\\s+(?:as |os |essas? )?${NQ32}\\b`)))) return {duvida:true};
+  if ((m=x.match(new RegExp(`${NQ32}${B}\\s*,?\\s*(?:em vez de|ao inves de|no lugar de|invez de)\\s*(?:as |das )?${NQ32}`)))) return {novo:vq32(m[1])};
+  if ((m=x.match(new RegExp(`${NQ32}${B}\\s*,?\\s*nao\\s*,\\s*(?:sao |quero |e )?${NQ32}`)))) return {novo:vq32(m[2])};
+  if ((m=x.match(new RegExp(`${NQ32}${B}\\s*,?\\s*(?:e )?nao\\s+(?:sao |e |quero )?${NQ32}`)))) return {novo:vq32(m[1])};
+  if ((m=x.match(new RegExp(`\\bnao\\s+(?:sao |e |quero )?${NQ32}${B}\\s*[,.;]?\\s*(?:e |sao |mas |quero |e sim )*${NQ32}`)))) return {novo:vq32(m[2])};
+  if ((m=x.match(new RegExp(`\\b(?:de|troca|trocar|muda|mudar)\\s+(?:as )?${NQ32}${B}\\s+(?:pra|para|por)\\s+${NQ32}`)))) return {novo:vq32(m[2])};
+  if ((m=x.match(new RegExp(`\\b(?:tira|tirar|tire|retira|retirar|diminu\\w*|reduz\\w*|menos)\\s+(?:so |mais )?${NQ32}\\b`)))) { const n=q0-vq32(m[1]); return n>=1 ? {novo:n} : {duvida:true}; }
+  if ((m=x.match(new RegExp(`\\b(?:mais|adicion\\w*|acrescent\\w*|aument\\w*)\\s+(?:mais |so )?(?:umas |uns )?${NQ32}\\b`)))) return {novo:q0+vq32(m[1])};
+  const ns=[...x.matchAll(new RegExp(`\\b${NQ32}\\b`,'g'))].map(y=>vq32(y[1])).filter(n=>n>=1); const dif=[...new Set(ns)];
+  if (!dif.length) return null;
+  if (dif.length>1) return {duvida:true};
+  // "ops, é 32" logo depois do endereço: pode ser o número da casa
+  if (st.endereco && !temBand && !/\b(quero|queria|sao|manda|muda|mudar|troca|trocar|coloca|bota|aument\w*|diminu\w*|so|apenas|pra|para)\b/.test(x) && /\b(errei|errado|ops|me enganei|na verdade|quis dizer|corrig\w*)\b/.test(x)) return {casa:dif[0]};
+  return {novo:dif[0]};
+}
+function telaAtual32(){ return st.etapa==='confirmacao' ? resumo() : (st.etapa==='recebedor' ? 'Qual é o *nome* de quem vai receber o pedido?' : st.etapa==='bairro' ? 'Qual é o *bairro* da entrega?' : promptAtual()); }
+function aplicarQtd32(novo, extra=''){
+  const it=st.carrinho[0], max=estoqueMaximoPara(it.codigo), nome=(mapa.get(String(it.codigo))||{}).nome || 'bandejas';
+  if (novo===Number(it.q)) return response(`${extra}Certo, são *${novo}x ${nome}* 👍\n\n${telaAtual32()}`);
+  if (!(novo>=1 && novo<=Math.min(999, Number(max)||999))) return response(`⚠️ Temos *${max}* bandeja(s) disponíveis agora. Seu pedido continua com *${it.q}*.\n\n${telaAtual32()}`);
+  it.q=novo; st.carrinho=[it];
+  return response(`Trocado! 👍 ${extra}Agora são *${novo}x ${nome}* — total *${cartInfo().total}*.\n\n${telaAtual32()}`);
+}
+function trocarNumeroCasa32(n){
+  const e=String(st.endereco||''); let m=e.match(/^([^,]*,\s*(?:n[º°o.]*\s*)?)(\d+[a-z]?)(?=\s*(?:,|-|$|\s))/i);
+  if (!m) { const re=/\s(\d+[a-z]?)(?=$|[\s,;-])/gi; let k; while((k=re.exec(e))!==null) { if (/^\s*de\s/i.test(e.slice(re.lastIndex))) continue; m=[k[0],e.slice(0,k.index+1),k[1]]; break; } }
+  if (!m) return false;
+  st.endereco=m[1]+n+e.slice(m[1].length+m[2].length); return true;
+}
+// Endereço novo dito fora da tela de endereço ("não pera, é rua das rosas 45, vila nova").
+function trocaEndereco32(){
+  const m=String(msgOriginal).match(/\b((?:rua|r\.|av\.?|avenida|travessa|tv\.?|estrada|alameda|pra[cç]a|rodovia|viela|largo)\s+[^\n]{3,160})/i);
+  if (!m || !/\d|s\/n/i.test(m[1])) return null;
+  const r=parseEndereco26(limpaEnd32(m[1])); if (!r.ok) return null;
+  const igual=norm(st.endereco).replace(/[^a-z0-9]/g,'').startsWith(norm(m[1]).replace(/[^a-z0-9]/g,''));
+  if (igual) return response(`Esse endereço já está anotado 👍\n\n${telaAtual32()}`);
+  const tela=st.etapa; st.endereco=r.endereco; st.bairro=r.bairro||''; if (st.obsEntrega) aplicarObs31();
+  if (!st.bairro) { st.etapa=st.recebedor ? 'alter_bairro' : 'bairro'; return response(`Troquei o endereço 👍\n\nQual é o *bairro* da entrega?`); }
+  if (tela==='bairro') st.etapa='recebedor'; else if (tela==='alter_bairro' || tela==='alter_recebedor') st.etapa='confirmacao';
+  return response(`Troquei o endereço: *${st.endereco}* 👍\n\n${telaAtual32()}`);
+}
+// Tira do endereço o que não é endereço: "obrigado", CEP, "pix já pago", nome e dia.
+function limpaEnd32(t){
+  let e=String(t||'').replace(/,?\s*\(?\b(?:cep\s*:?\s*)?\d{5}-?\d{3}\b\)?/gi,'').replace(/[,\s-]*\b(?:pix\s+)?(?:j[aá]\s+)?(?:foi\s+|est[aá]\s+|t[aá]\s+)?(?:pago|paguei)\b.*$/i,'');
+  for (let i=0;i<4;i++) {
+    const a=e;
+    e=e.replace(/[,.;\s]+(?:por favor|obrigad[oa]|obg|valeu|vlw|viu|t[aá] bom)[\s!.]*$/i,'');
+    let m=e.match(/[,.;\s]+(?:em nome d[eoa]|nome\s*:?|quem (?:vai )?receber? (?:[ée] )?(?:a |o )?)\s*([A-Za-zÀ-ÿ]{2,}(?:\s+(?:d[aeo]s?\s+)?[A-Za-zÀ-ÿ]{2,}){0,3})\s*$/i) || e.match(/[,.;\s]+(?:[ée]\s+)?(?:a|o)\s+([A-Za-zÀ-ÿ]{2,}(?:\s+[A-Za-zÀ-ÿ]{2,})?)\s+que\s+(?:vai\s+)?recebe[r]?\s*$/i);
+    if (m) { if (['endereco','menu','pos_pedido'].includes(st.etapa) && !st.recebedor) st.recebedor=m[1].replace(/\s+(?:s[aá]bado|quinta|ter[cç]a|hoje|amanh[aã])$/i,'').trim(); e=e.slice(0,m.index); }
+    e=e.replace(/[,.;\s]+(?:(?:pra|para|no|na)\s+)?(?:hoje|amanh[aã]|ter[cç]a|quinta|s[aá]bado)(?:[\s-]feira)?(?:\s+(?:cedo|de manh[aã]|de noite|[aà] noite|[aà] tarde))?\s*$/i,(x)=>{ if (st.etapa==='endereco' && !st.dataEntrega) { const dt=dataPorTexto(x); if (dt && dt!=='indisp' && dataEntregaValida(dt)) st.dataEntrega=dt; } return ''; });
+    if (e===a) break;
+  }
+  return e.trim();
+}
+// "sim" limpo: tirando as palavras de concordância e educação (e o que já é igual ao resumo), não sobra nada.
+function simLimpo32(){
+  let n=r26raw.replace(/\bsi+m+\b/g,'sim').replace(/^(?:opcao )?1\s+(?=sim)|(?<=sim )1$/,'').replace(/\b(?:ta bom|por favor|manda bala|sim senhor[a]?|certissimo|aceito|finaliz\w*|com certeza|show de bola|isso ai|sem problemas?|deus abencoe)\b/g,' sim ');
+  if (!/\b(sim|s|ss|isso|ok|okay|okey|certo|certinho|certinha|certa|confirm\w*|claro|beleza|blz|fechad[oa]|fecha|fechou|fechar|perfeito|correto|positivo|bora|show|uhum|aham|otimo|manda|mandar|pode|segue|seguir|tudo|joia|exato|exatamente|combinado|quero)\b/.test(n)) return null;
+  const dt=dataPorTexto(msgOriginal); if (dt && dt!==st.dataEntrega) return false;
+  if (dt) n=n.replace(/\b(?:(?:pra|para|na|no|de|dia)\s+)?(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:\s+feira)?\b/g,' ').replace(/\bdia \d{1,2}\b/g,' ');
+  const q0=(st.carrinho||[]).reduce((a,i)=>a+Number(i.q||0),0);
+  n=n.replace(new RegExp(`\\b(?:as |sao )?${NQ32}\\s*(?:bandejas?|cartelas?)\\b`,'g'),(m,x)=>vq32(x)===q0 ? ' ' : m);
+  const V='oi|ola|opa|sim|s|ss|sss|isso|mesmo|mesma|ai|ok|okay|okey|certo|certa|certinho|certinha|ta|tah|esta|tudo|confirmo|confirma|confirmar|confirmado|confirmada|confirme|claro|beleza|blz|fechado|fechada|fecha|fechou|fechar|perfeito|correto|positivo|bora|show|uhum|aham|otimo|otima|manda|mandar|mande|envia|enviar|ver|segue|seguir|pode|podem|ser|entao|o|a|os|as|e|eh|ja|eu|pedido|ovos|obrigad[oa]|valeu|vlw|marta|moca|moco|amiga|amigo|querida|querido|vamos|vamo|assim|joia|exato|exatamente|combinado|quero|legal|top|massa|por|para|pra|mim|gente|yes|aceito|finalizar|finaliza|finalizo|concluir|desse|jeito|bom|boa|noite|tarde|dia|viu|ne|la|to|estou|de|acordo|voces|continuar|continua|aguardo|aguardando|senhor|senhora';
+  n=n.replace(new RegExp(`\\b(?:${V})\\b`,'g'),' ').replace(/\s+/g,' ').trim();
+  return n==='';
+}
+// Resposta para quem escreve outra coisa nas telas de endereço, bairro e nome. Devolve null se parecer o dado pedido.
+function outraCoisa32(){
+  const e=st.etapa, n=r26, tela=telaAtual32(), pal=n.split(' ').length, rua=ehRua32(n);
+  const nome=/recebedor/.test(e), bairro=/bairro/.test(e), end=/endereco/.test(e);
+  if (/^alter_(bairro|recebedor)$/.test(e) && st.recebedor && /^(deixa(?: assim| como esta| esse| o mesmo| a mesma)?|manter|mantem|mantenha|(?:e )?(?:o mesmo|a mesma|esse mesmo|essa mesma)|nao mudou|nao muda)$/.test(n)) { if (!st.bairro && st.endAnt32) { st.endereco=st.endAnt32.e; st.bairro=st.endAnt32.b; } st.etapa='confirmacao'; return response(`Sem problema 😊 Continua como estava.\n\n${resumo()}`); }
+  if (/https?:/i.test(msgOriginal) || VOLTAR32(n)) return null;
+  if (negouCancelamento) return response(`Sem problema, seguimos com o pedido 😊\n\n${tela}`);
+  if (/\b(deixa pra la|deixa quieto|nao vou querer mais|nao quero mais|desisti|desisto|mudei de ideia|nao precisa mais)\b/.test(n) && !/\d|\bquero (?:so )?(?:uma?|duas|dois|tres|quatro|cinco)\b/.test(n) || /^(sair|desisto|nao quero|nao quero nada|nao quero mais nada)$/.test(n)) { st=fresh('menu'); return response(`Pedido em andamento cancelado. Nenhum novo pedido foi registrado.\n\n${menu()}`); }
+  if (bairro && /^nao sei (?:o |meu |qual (?:e )?(?:o )?)?(?:nome do )?bairro\b/.test(n)) return response(`Sem problema 😊 Me manda então uma *referência* perto da sua casa (ex.: perto da escola X) ou o nome do bairro que aparece na conta de luz.`);
+  if (rua && end && doisEnderecos32(msgOriginal)) return response(`São dois endereços 😊 Cada pedido vai para um endereço só. Qual é o deste? Depois você faz o outro.`);
+  if (rua) { if (!end) { const tr=trocaEndereco32(); if (tr) return tr; } return null; }
+  // telefone ou CEP sozinhos
+  const dig=msgOriginal.replace(/\D/g,'');
+  if (/\b(telefone|celular|whats\w*|zap|meu numero|contato)\b/.test(n) && dig.length>=8 || /^\D{0,3}\(?\d{2}\)?\s*9?\d{4}[\s-]?\d{4}\D{0,3}$/.test(msgOriginal)) return response(`Não precisa do telefone 😊 já falamos por aqui.\n\n${tela}`);
+  if (/^\D{0,8}\d{5}-?\d{3}\D{0,3}$/.test(msgOriginal)) return response(`Pelo CEP eu não consigo achar a casa 😊\n\n${tela}`);
+  // "espera", "já te mando", "te mando daqui 5 minutos"
+  if (/^(espera\w*|pera\w*|perai|calma|aguarda\w*|so )?\s*(ai )?(um |uns )?(minut\w*|momento|segund\w*|instante|pouco|pouquinho)?$/.test(n) && n || /\b(te|ja|depois|daqui a pouco)\b.*\b(mando|passo|envio|falo|aviso|digo|respondo)\b|\bte (mando|passo|envio|falo|aviso|digo)\b|\b(deixa eu ver|vou ver|vou pensar|ja volto|ja volta|pera ai|espera ai|vou perguntar)\b/.test(n) || /^(to|estou) (no|na|em)\b/.test(n) && !/\d/.test(n) && !end) return response(`Sem pressa 😊 Quando puder:\n\n${tela}`);
+  // pagamento e preço
+  if (/\b(paguei|pagar|pago|pagamento|pix|cartao|dinheiro|boleto|fiado|reais|\d+ real|desconto|comprovante|caro|cara|quanto (?:fica|custa|e|sai|ta|deu|da)|de graca)\b/.test(n)) {
+    if (jaPagou) { avisoPagou32(); return response(`Seu pedido ainda não foi fechado 😊 O Pix vai logo depois da confirmação. Se você já pagou adiantado, a Marta confere.\n\n${tela}`); }
+    const ci=cartInfo();
+    if (/\b(caro|cara|desconto|quanto|de graca|reais|faz por)\b/.test(n) && !/\b(pagar|pago|pix)\b/.test(n)) return response(`${ci.quantidade ? `Seu pedido está em *${ci.total}*, com entrega grátis 😊` : 'A entrega é grátis 😊'} Para preço especial, digite *atendente* que a Marta responde.\n\n${tela}`);
+    return response(`${soPix() ? 'O pagamento é só por *Pix* 💳 e vai' : 'O pagamento vai'} logo depois que você confirmar o pedido.\n\n${tela}`);
+  }
+  // quantidade ("quero 3 bandejas", "mais uma")
+  { const mq=mudancaQtd32(false); if (mq && !(end && /\d/.test(msgOriginal) && !/bandeja|mais|tira|quero|sao|muda|verdade|alias|aument|diminu|dobr|troca|melhor|adicion|acrescent|coloca/.test(n))) { if (mq.novo) return aplicarQtd32(mq.novo); if (mq.casaCerta) return casaCerta32(mq.casaCerta); if (mq.casa) return perguntaCasa32(mq.casa); return perguntaQtd32(); } }
+  if (/\b(bandejas?|cartelas?)\b/.test(n)) return perguntaQtd32();
+  // confusão
+  if (/^(nao entendi\w*|nao entendi nada|como assim|nao sei|nao sei ainda|ainda nao sei|nao sei (?:fazer|responder|o que|como|mexer|usar)\b.*|me ajuda|ajuda|nao to entendendo|nao estou entendendo|nao consigo|que|hein|ue|ue ja falei|ja falei|ja disse|aff\w*|afe|nossa\w*|meu deus|ta|oxe|eita)$/.test(n)) return response(`Sem problema 😊 ${end ? 'Preciso só do endereço da entrega.' : bairro ? 'É só o bairro onde vai ser a entrega.' : 'É só o nome de quem vai estar aí para receber.'} Se preferir, digite *atendente* que a Marta te ajuda.\n\n${tela}`);
+  if (bairro && /^nao sei (?:o |meu |qual )?bairro\b|^nao sei qual/.test(n)) return response(`Sem problema 😊 Me manda então uma *referência* perto da sua casa (ex.: perto da escola X) ou o nome do bairro que aparece na conta de luz.`);
+  // só o dia: guarda e segue
+  if (/^(?:(?:pra|para|na|no|e|eh|pode ser)\s+)?(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:\s+feira)?(?:\s+(?:cedo|de manha|a noite|de noite|a tarde|de tarde))?$/.test(n)) {
+    const dt=dataPorTexto(msgOriginal);
+    if (dt && dt!=='indisp' && dataEntregaValida(dt)) { st.dataEntrega=dt; return response(`Anotei: *${odRotulo(odInfo(dt))}* 📅\n\n${tela}`); }
+    return response(`Nesse dia não tem entrega 😕 Entregamos ${textoDiasEntrega()}. Você escolhe daqui a pouco.\n\n${tela}`);
+  }
+  // perguntas sem "?" (com 2 palavras já conta)
+  if (!end && /^(qual|quais|quanto|quantos|quantas|aceita|aceitam|tem|vende|vendem|entrega|entregam|da pra|que horas|que dia|quando)\b/.test(n) && pal>=2) { const f=faqResposta(msgOriginal); return response(`${f ? f+'\n\n' : ''}${tela}`); }
+  if (end) {
+    // número sem nenhum sinal de endereço: "tenho 2 filhos", "Maria, 45 anos"
+    if (!st.enderecoParcial && /\b(tenho|filhos?|anos|minutos?|ovos?|gosto|adoro|quero|queria|comprei|pedi|telefone|celular)\b/.test(n) && !temReferenciaLocal(msgOriginal)) return response(tela);
+    return null;
+  }
+  if (n.length>70 || pal>9) return response(tela);
+  // frase que não é nome nem bairro
+  if (/\b(nao|quero|queria|gostei|gostaria|manda|mandem|mandar|veio|vieram|chegou|demora|demorando|urgente|entendi|falei|disse|ainda|esqueci|errei|logo|rapido|muito|ignore|regras|obrigad[oa]|desculpa|desculpe)\b/.test(n) && !(nome && /\b(e|eh|chama|nome)\b.*[a-z]{3,}$/.test(n) && !/\b(nao|quero|manda|veio|chegou|demora|ainda|regras)\b/.test(n))) return response(`${bairro ? 'Qual é o *bairro* da entrega?' : 'Me diz só o *nome* de quem vai receber 😊'}`);
+  return null;
+}
+function ADIAR32(n){ return /\b(vou pensar|vou ver|deixa eu ver|depois eu|depois confirmo|depois te|mais tarde|te aviso|te falo|te confirmo|amanha (?:eu )?(?:te )?(?:confirmo|falo|aviso)|espera\w*|perai|aguarda\w*|pensar|falar com meu|falar com minha|ver com|confirmo (?:depois|amanha))\b/.test(n); }
+function horarioSo32(){ return /^(?:melhor |so |pode ser )?(?:as|depois das|antes das|a partir das)\b/.test(r26); }
+function VOLTAR32(n){ return msg==='0' || /^(voltar|volta|voltar atras|anterior|retornar|deixa o mesmo|deixa como esta|manter|mantem|cancelar alteracao)$/.test(n); }
+function casaCerta32(n){ if (trocarNumeroCasa32(n)) return response(`Troquei o número da casa: *${st.endereco}* 👍\n\n${telaAtual32()}`); st.etapa='alter_endereco'; return response('Sem problema! Me manda o endereço completo de novo.'); }
+function doisEnderecos32(t){ return (norm(t).match(/\b(?:rua|r|av|avenida|travessa|estrada|alameda|rodovia|praca) [^.\n]*?\d+/g)||[]).length && (norm(t).match(/\b(?:rua|avenida|av|travessa|estrada|alameda|rodovia)\b/g)||[]).length>1 && /\b(?:e|mais) (?:a )?(?:outr[ao]s?|\d+|uma?) (?:bandejas? )?(?:na|no|pra|para)\b/.test(norm(t)); }
+function perguntaCasa32(n){ st.duvida32='casa:'+n; return response(`Só pra eu não errar 😊 O *${n}* é:\n\n1️⃣ A quantidade de bandejas\n2️⃣ O número da casa`); }
+function perguntaQtd32(){ st.duvida32='qtd'; const q=cartInfo().quantidade; return response(`Só pra eu não errar 😊 Quantas bandejas vão ser *no total*?${q ? ` (agora está em *${q}*)` : ''}`); }
+// Resposta às duas perguntas acima.
+function respostaDuvida32(){
+  const dv=String(st.duvida32||''); if (!dv) return null; st.duvida32='';
+  if (!(st.carrinho||[]).length) return null;
+  if (dv.startsWith('casa:')) {
+    const n=Number(dv.slice(5)); const o=opcaoDe(msgOriginal);
+    if (o==='1' || /\b(bandejas?|quantidade)\b/.test(r26)) return aplicarQtd32(n);
+    if (o==='2' || /\b(casa|numero|endereco)\b/.test(r26)) { if (trocarNumeroCasa32(n)) return response(`Troquei o número da casa: *${st.endereco}* 👍\n\n${telaAtual32()}`); st.etapa='alter_endereco'; return response('Sem problema! Me manda o endereço completo de novo.'); }
+    return null;
+  }
+  const x=semNumeroAlheio32(msgOriginal), ns=[...x.matchAll(new RegExp(`\\b${NQ32}\\b`,'g'))].map(y=>vq32(y[1]));
+  if (ns.length===1 && x.split(' ').length<=6 && !/\b(mais|menos|tira|nao)\b/.test(x)) return aplicarQtd32(ns[0]);
+  if (/^(isso|essa mesma?|deixa assim|assim mesmo|a mesma|o mesmo|igual|ta certo|nada|deixa)/.test(r26)) return response(`Certo 👍\n\n${telaAtual32()}`);
+  return null;
+}
+function avisoPagou32(p){
+  const pa29=p || pedAberto31(), chave=String(pa29 ? pa29.numero_pedido : '-');
+  if (Date.now()-Number(st.avisoPago29||0) <= 10*60*1000 && String(st.avisoPagoPed32||'')===chave) return;
+  st.avisoPago29=Date.now(); st.avisoPagoPed32=chave;
+  EXTRAS31.push({ para:'marta', texto:`💰 *Cliente diz que pagou*\n👤 ${String(d.pushName || 'Cliente')} (${String(d.chatId || '').split('@')[0]})\n${pa29 ? `🧾 Pedido *#${pa29.numero_pedido}*${Number(pa29.total_centavos)>0 ? ` — ${brl(Number(pa29.total_centavos))}` : ''}` : '🧾 Sem pedido aberto no sistema'}\n💬 "${String(d.message ?? '').trim().slice(0,120)}"\n_Confere no banco._` });
+}
+// Pedido citado pelo número ("o pix do 101", "cancela o 102"). null = não citou.
+function pedidoCitado32(){
+  const ab=(PED31.pedidos||[]).filter(p=>!/cancel|entregue/i.test(String(p.status||''))); const ns=(String(msgOriginal).match(/\d+/g)||[]);
+  return ab.find(p=>ns.includes(String(p.numero_pedido))) || (/\bprimeiro pedido\b/.test(r26) && ab.length>1 ? ab.slice().sort((a,b)=>Number(a.numero_pedido)-Number(b.numero_pedido))[0] : null);
+}
+function pixPendentes32(){ return (PED31.pedidos||[]).filter(p=>!/cancel|entregue/i.test(String(p.status||'')) && p.pago!==true && /pix/i.test(String(p.pagamento||'Pix')) && Number(p.total_centavos)>0); }
+function mandarPix32(p){
+  EXTRAS31.push({ texto:pixCopiaECola31(Number(p.total_centavos)) });
+  return response(`Claro! 😊\n\n💳 *Pagamento por Pix* — pedido *#${p.numero_pedido}*\n\nÉ só copiar a *próxima mensagem* e colar no app do banco, na opção *Pix copia e cola*. O valor de *${brl(Number(p.total_centavos))}* já vai preenchido.\n\nDepois de pagar, pode mandar o comprovante aqui.`);
+}
+// Dias negados: "quinta não posso", "qualquer dia menos quinta", "sábado te confirmo", "de quinta pra sábado". Tira da frase.
+function semDiaNegado32(n){
+  const D='(?:depois de amanha|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia \\d{1,2})(?: feira)?(?: que vem)?', neg=[]; let x=' '+n+' ';
+  const tira=(re,g=1)=>{ x=x.replace(re,(...a)=>{ neg.push(String(a[g]).trim()); return ' '; }); };
+  tira(new RegExp(`\\b(?:de|da|do) (${D}) (?=(?:pra|para|pro) )`,'g')); tira(new RegExp(`\\btroca(?:r)? (?:de |a |o )?(${D}) (?=(?:por|pra|para|pelo|pela) )`,'g')); tira(new RegExp(`\\b(?:em vez de|em vez da|ao inves de|ao inves da|no lugar de|no lugar da) (${D})\\b`,'g'));
+  tira(new RegExp(`\\b(?:menos|exceto|tirando|fora) (?:de |na |no |a |o )?(${D})\\b`,'g'));
+  tira(new RegExp(`\\b(${D}) (?:eu |ai |ja )?(?:nao|trabalho|to trabalhando|viajo|vou viajar|estou fora|to fora)\\b(?: (?:pode ser|posso|pode|da|vou estar|estou|estarei|quero|consigo|vai dar|tem como|rola|chego|to|vou)(?: em casa)?)?`,'g'));
+  tira(new RegExp(`\\b(?:so )?nao (?:pode ser|posso|pode|da|vou estar|estou|estarei|quero|consigo|vai dar|tem como|rola)(?: em casa)? (?:na |no |pra |de |a )?(${D})\\b`,'g'));
+  tira(new RegExp(`\\b(${D}) (?:eu )?(?:te |lhe )?(?:falo|aviso|confirmo|digo|mando|passo|respondo|vejo)\\b`,'g')); tira(new RegExp(`\\b(?:falo|aviso|confirmo|digo|mando|passo|respondo|vejo) (?:isso )?(${D})\\b`,'g'));
+  return {n:x.replace(/\s+/g,' ').trim(),neg};
+}
+const RECADO31=/\b(depois d[ao]s?|antes d[ao]s?|a partir d[ao]s?|apos as|ate as|so (?:de|a|pela|no periodo da) (?:manha|tarde|noite)|(?:de|pela|no periodo da|periodo da) (?:manha|tarde|noite)|a tarde|deixa(?:r)? (?:o pedido |os ovos |as bandejas )?(?:no|na|com|na mao d[ao]) (?:o |a |os |as |minha |meu |um |uma )?(?:portao|portaria|vizinh[oa]|porteiro|zelador|caixa|garagem|janela|muro|grade)|toca(?:r)? (?:a )?campainha|interfone|bate(?:r)? palma|chama(?:r)? no portao|liga(?:r)? quando chegar|me liga quando|me liga antes|liga antes|me avisa antes|avisa antes|me chama antes|avisa(?:r)? quando chegar|tem cachorro|cachorro bravo|facilita|melhor horario|horario melhor|prefiro que|prefiro (?:de|a|pela) (?:manha|tarde)|nao tem ninguem|nao vai ter ninguem|vou estar (?:em casa|trabalhando|fora)|estarei (?:em casa|fora|trabalhando)|so tem gente|tem gente (?:em casa|a partir)|tenho [a-z ]{2,40} (?:as|a|ate as) \d{1,2}|vou sair|nao vou estar|nao estarei|so vou estar|so chego|chego (?:as|a partir))\b/;
 // 23/12 — recado que chega na tela do ENDEREÇO ("só chego às 20h", "deixa na portaria"): separa do endereço.
 // Só é recado o trecho sem nenhum sinal de endereço (rua, número que não seja hora, complemento, referência).
 function ehRecado32(t){
   const n=giria26(semPontuacao(t));
   if (!n || String(t).length>120 || String(t).includes('?')) return false;
   if (!RECADO31.test(n) && !horario29(t)) return false;
+  if (/\b(esperando|ate agora|mando|passo|te aviso|te falo|paguei|pix|reais)\b/.test(n)) return false;
   const semHora=norm(t).replace(/\b\d{1,2}\s*(?::\s*\d{2}|h\s*\d{0,2}|hs|hrs|horas?)\b/g,' ').replace(/\b(as|das|pelas|ate|dos|apos)\s+\d{1,2}\b/g,' ');
   if (/\d/.test(semHora)) return false;
   if (/\b(rua|r|av|avenida|travessa|tv|estrada|alameda|rodovia|praca|largo|viela|sitio|chacara|fazenda|condominio|cond|edificio|predio|residencial|bairro|jardim|jd|vila|vl|parque|pq|centro)\b/.test(n)) return false;
@@ -188,9 +391,10 @@ function janela29(t){
     : st.etapa==='data_entrega' ? odDatasDisponiveis(Number(c.opcoesDataEntrega)||3) : [];
   if(!ops.length) return '';
   const fH=x=>Number.isInteger(x) ? `${x}h` : `${Math.floor(x)}h${String(Math.round((x%1)*60)).padStart(2,'0')}`;
-  const cabe=o=> hr.min!=null ? hr.min<Number(o.fim) : hr.max>Number(o.inicio);
+  const cabe=o=> hr.exato ? hr.min>=Number(o.inicio) && hr.min<Number(o.fim) : hr.min!=null ? hr.min<Number(o.fim) : hr.max>Number(o.inicio);
   const ok=ops.filter(cabe), nao=ops.filter(o=>!cabe(o));
   const desc = hr.min!=null ? `a partir das ${fH(hr.min)}` : `até as ${fH(hr.max)}`;
+  if (st.etapa==='confirmacao' && nao.length && hr.exato) return `⚠️ Nesse dia a entrega é das *${nao[0].inicio}h às ${nao[0].fim}h*. Se quiser trocar o dia, escolha *Alterar dados*.\n\n`;
   if (st.etapa==='confirmacao') return nao.length ? `⚠️ A entrega de *${odRotulo(ops[0])}* não bate com alguém em casa ${desc}. Se quiser trocar o dia, escolha *Alterar dados*.\n\n` : '';
   if (!ok.length) return `⚠️ Nenhum dia de entrega bate com alguém em casa ${desc}. Se outra pessoa puder receber, escolha o dia e me diga o nome dela.\n\n`;
   if (!nao.length) return '';
@@ -723,7 +927,7 @@ function response(mensagem, acao='responder') {
     if (Number(ci29.quantidade||0)>=lim29 && Number(ci29.quantidade||0)>Number(st.avisoGrandeQ29||0)) { st.avisoGrande29=true; st.avisoGrandeQ29=Number(ci29.quantidade||0); EXTRAS31.push({ para:'marta', texto:`🔔 *Pedido grande em andamento*\n👤 ${String(d.pushName || 'Cliente')} (${String(d.chatId || '').split('@')[0]})\n🥚 ${ci29.produto} — ${ci29.total}\n_(ainda não confirmou — confere o estoque)_` }); }
   }
   // 07/11 — endereço fora de Itaverde: a Marta fica sabendo da procura (uma vez por conversa).
-  if (acao==='responder' && FORA29 && !st.avisoFora29) { st.avisoFora29=true; const ci29b=cartInfo(); EXTRAS31.push({ para:'marta', texto:`📣 *Procura fora de Itaverde*\n👤 ${String(d.pushName || 'Cliente')} (${String(d.chatId || '').split('@')[0]}) queria entrega em *${FORA29}*${Number(ci29b.quantidade||0) ? ` — ${ci29b.produto}` : ''}.` }); }
+  if (acao==='responder' && FORA29 && !String(st.avisoFora29||'').includes(FORA29)) { st.avisoFora29=`${typeof st.avisoFora29==='string' ? st.avisoFora29 : ''}|${FORA29}`; const ci29b=cartInfo(); EXTRAS31.push({ para:'marta', texto:`📣 *Procura fora de Itaverde*\n👤 ${String(d.pushName || 'Cliente')} (${String(d.chatId || '').split('@')[0]}) queria entrega em *${FORA29}*${Number(ci29b.quantidade||0) ? ` — ${ci29b.produto}` : ''}.` }); }
   if (acao==='responder' && ANOT28) { mensagem=`Anotei: *${ANOT28}* 👍\n\n${mensagem}`; ANOT28=''; }
   // 31/10 — pedido numa mensagem só: mostra o que foi anotado antes da próxima pergunta.
   if (PREFIXO31 && acao==='responder' && !String(mensagem ?? '').includes('Anotei: *')) mensagem=`${PREFIXO31}\n\n${mensagem}`;
@@ -830,9 +1034,11 @@ function cidadeForaConhecidaNoFinal(texto){
     'guaratingueta','lorena','aparecida','campos do jordao','roseira','potim',
     'sao paulo','rio de janeiro','pinda','sjc','redencao da serra'
   ];
-  return cidades.find(cid => {
+  return cidades.concat(['ubatuba','caraguatatuba','campinas','curitiba','sorocaba','guarulhos','belo horizonte','porto alegre','florianopolis','ribeirao preto','goiania','brasilia','recife','fortaleza','manaus','cunha','cruzeiro']).find(cid => {
     const esc=cid.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    return new RegExp(`(?:^|[\\s,;\\/-])${esc}$`).test(n);
+    // 23/12 — "Vila Aparecida", "Jardim São Paulo", "Rua Nossa Senhora Aparecida" são bairro/rua, não cidade
+    if (new RegExp(`(?:vila|vl|jardim|jd|parque|pq|bairro|residencial|conjunto|nossa senhora|n sra|rua|avenida|av|estrada|estrada de|praca|travessa|dona|maria|santa|loteamento|alto(?: d[aoe])?|chacara) ${esc}$`).test(n)) return false;
+    return new RegExp(cidades.includes(cid) ? `(?:^|[\\s,;\\/-])${esc}$` : `[,;-]\\s*${esc}$`).test(n);
   }) || '';
 }
 
@@ -914,7 +1120,7 @@ function parseEndereco(input) {
 
 function aplicarEndereco(input, modo='normal') {
   // 26/10 — número mandado separado ("123") completa o endereço anterior.
-  let entrada=String(input ?? '');
+  let entrada=limpaEnd32(String(input ?? '')) || String(input ?? '');
   // 01/11 (noite) — "Rua X, 200, Condomínio Y, Centro" / "Condomínio Y, Rua X, 200, Centro": o condomínio vira complemento.
   let condo28='';
   { const partes=entrada.split(/\s*(?:[,;]|\s-\s)\s*/).map(x=>x.trim()).filter(Boolean);
@@ -928,7 +1134,7 @@ function aplicarEndereco(input, modo='normal') {
     // 07/11: "Clínica Sorriso, Rua X, 10" — o nome do local vai pro fim (não some).
     const pre29=entrada.slice(0,m.index).replace(/[\s,;:-]+$/,'').replace(/^(?:entrega\s+)?(?:na|no|em|meu trabalho(?: e| é|:)?|trabalho(?: e| é|:)?|aqui (?:na|no))\s+/i,'').replace(/\s+(?:da|do|na|no|de)$/i,'').trim();
     entrada=entrada.slice(m.index);
-    if (pre29 && TRAB29.test(semPontuacao(pre29))) entrada=`${entrada.replace(/[\s,;-]+$/,'')}, ${pre29}`;
+    if (pre29 && (TRAB29.test(semPontuacao(pre29)) || /\b(sitio|chacara|fazenda|pousada|haras|rancho|recanto|granja)\b/.test(semPontuacao(pre29)))) entrada=`${entrada.replace(/[\s,;-]+$/,'')}, ${pre29}`;
   } }
   if (/^(mesmo endereco|o mesmo|mesmo|mesmo de antes|mesmo endereco de antes|mesmo endereco de sempre|mesmo de sempre|o mesmo de antes|mesmo lugar|o de sempre|igual antes|igual a ultima vez)$/.test(r26)) {
     const end=String(h?.ultimoPedido?.endereco ?? '').trim();
@@ -937,8 +1143,9 @@ function aplicarEndereco(input, modo='normal') {
   }
   if (st.enderecoParcial && /^(?:n|no|nº|numero|num)?\s*\.?\s*\d+[a-z]?\b/i.test(semPontuacao(entrada))) entrada=`${st.enderecoParcial}, ${entrada}`;
   const r=parseEndereco26(entrada);
+  if (r.ok && /^(sitio|chacara|fazenda|pousada|haras|rancho|recanto|granja)\b/.test(norm(r.bairro||''))) r.bairro=''; // 23/12
   if (!r.ok) {
-    if (/número da residência/i.test(String(r.erro||'')) && (st.enderecoParcial || /\b\d{1,5}\b/.test(entrada))) {
+    if (/número da residência/i.test(String(r.erro||'')) && (st.enderecoParcial || /\b\d{1,5}\b/.test(entrada.replace(/\b(?:rua|r\.?|av\.?|avenida|travessa|pra[cç]a|alameda)\s+\d{1,2}\s+de\s+[a-zà-ÿ]+/i,' ')))) {
       // 27/10 — 2ª tentativa (ou já tem número): aceita como o cliente escreveu e segue.
       let e=String(entrada).replace(/\s+/g,' ').trim();
       if(!/itaverde/i.test(e)) e=`${e.replace(/[\s,;-]+$/,'')}, Itaverde/SP`;
@@ -1060,7 +1267,7 @@ function faqResposta(texto) {
   if (/gema/.test(n)) return 'A alimentação balanceada das galinhas favorece gemas consistentes e alaranjadas.';
   // 26/10
   if (soPix() && /\b(cartao|credito|debito|maquininha|dinheiro)\b/.test(n) && /\b(aceita|aceitam|pode|da pra|tem|passa|passam|pagar|pagamento)\b/.test(n)) return 'No momento aceitamos somente *Pix*. 💳';
-  if (/\b(tremembe|pinda|pindamonhangaba|cacapava|sao jose|jacarei|guaratingueta|outra cidade)\b/.test(n)) return 'Por enquanto entregamos somente em *Itaverde/SP*. 🚚';
+  if (/\b(tremembe|pinda|pindamonhangaba|cacapava|sao jose|jacarei|guaratingueta|outra cidade)\b/.test(n) && !ehRua32(n2) && !/\bitaverde\b/.test(n) && !/\b(nome|bandejas?|viaj\w*|no sao jose)\b/.test(n)) return 'Por enquanto entregamos somente em *Itaverde/SP*. 🚚';
   if (/\b(taxa de entrega|frete|cobra entrega|cobram entrega|entrega gratis|entrega e gratis|paga entrega)\b/.test(n)) return 'A entrega é *grátis* em Itaverde/SP. 🚚';
   if (/\b(vermelho|vermelhos|caipira|codorna|jumbo|extra)\b/.test(n) && /\b(tem|vende|vendem|voces tem|teria)\b/.test(n)) return `No momento temos: ${catalogo.map(p=>p.nome).join(', ') || 'consulte o menu'}.`;
   return '';
@@ -1078,6 +1285,7 @@ function opcaoDe(t){
   if(/^(a\s+)?primeira(\s+opcao)?$|^(o\s+)?primeiro$/.test(n)) return '1';
   return null;
 }
+var SIM_COM_RESTO32=false; // 23/12
 const ETAPAS_TEXTO=new Set(['endereco','bairro','recebedor','troco','alter_endereco','alter_bairro','alter_recebedor','alter_troco']);
 // 26/10 (2) — gírias e abreviações do WhatsApp viram palavras normais.
 const GIRIAS26={vc:'voce',vcs:'voces',voc:'voce',q:'que',oq:'o que',pq:'porque',qro:'quero',kero:'quero',qero:'quero',qria:'queria',keria:'queria',pfv:'por favor',pf:'por favor',pfvr:'por favor',porfavor:'por favor',obg:'obrigado',obgd:'obrigado',obgda:'obrigada',brigado:'obrigado',brigada:'obrigada',tb:'tambem',tbm:'tambem',hj:'hoje',amnh:'amanha',amanh:'amanha',td:'tudo',msm:'mesmo',qnt:'quanto',qnto:'quanto',qto:'quanto',qtos:'quantos',qtas:'quantas',bandeija:'bandeja',bandeijas:'bandejas',bandeija_:'bandeja',bdj:'bandeja',vlw:'valeu',blz:'beleza',naum:'nao',nn:'nao',aki:'aqui',dps:'depois',agr:'agora',fds:'fim de semana',sabdo:'sabado',sabad:'sabado',num:'numero',end:'endereco',ender:'endereco',entregao:'entregam',oii:'oi',oiii:'oi',olaa:'ola',bdia:'bom dia',btarde:'boa tarde',bnoite:'boa noite',ctz:'certeza',certin:'certinho',okk:'ok',okok:'ok',sss:'sim',simm:'sim',tendi:'entendi',to:'estou',tô:'estou'};
@@ -1091,8 +1299,10 @@ function limpar26(t){
   }
   return s;
 }
+// 23/12 — nas telas de texto, tira formatação (*, _, emoji de "✅") e quebra de linha: não dá para imitar o resumo nem o aviso da Marta.
+if (ETAPAS_TEXTO.has(st.etapa)) { const lp=t=>String(t).replace(/\n+/g,', ').replace(/[*_~`<>{}$\\]/g,' ').replace(/[✅☑✔]\uFE0F?/gu,' ').replace(/\s+/g,' ').trim(); msg=lp(msg); msgOriginal=lp(msgOriginal); }
 const r26raw=giria26(semPontuacao(msgOriginal));
-const r26=limpar26(r26raw);
+let r26=limpar26(r26raw);
 const SIM26=/^(sim|s|ss|sss|isso|isso mesmo|isso ai|pode|pode ser|pode sim|ok|okay|okey|certo|ta certo|esta certo|tudo certo|confirmo|confirmar|confirma|confirmado|claro|beleza|blz|fechado|fechou|perfeito|correto|positivo|bora|yes|uhum|aham|isso pode|sim pode|sim por favor|pode confirmar|ta otimo|otimo)$/;
 const NAO26=/^(nao|n|nao obrigado|nao obrigada|nao quero|nao precisa|so isso|so|e so|e so isso|e isso|era isso|era so isso|so isso mesmo|nada|nada mais|mais nada|pode finalizar|finalizar|fechar|pode fechar|continuar|seguir|negativo|nao so isso|nao e so isso)$/;
 if(!ETAPAS_TEXTO.has(st.etapa)){
@@ -1113,14 +1323,33 @@ if(!ETAPAS_TEXTO.has(st.etapa)){
     else if((e==='precos'||e==='info_entrega') && (SIM26.test(r26) || /^(quero|quero pedir|fazer pedido|fazer um pedido|pedir|comprar|quero comprar)$/.test(r26))) msg='1';
     else if((e==='precos'||e==='info_entrega') && (NAO26.test(r26) || /^(voltar|menu)$/.test(r26))) msg='2';
     else if(e==='confirmacao' && /^(alterar|mudar|corrigir|editar|alterar dados|mudar dados|quero alterar|quero mudar|mudar algo|alterar algo|trocar algo)$/.test(r26)) msg='2';
-    // 26/10 (2)
-    else if(e==='confirmacao' && !msgOriginal.includes('?') && !/\b(outro|outra|diferente|dia|data|hora|horario|endereco|nome|quantidade|chave|pix|quanto|mudar|trocar)\b/.test(r26) && /^(ta tudo certo|ta tudo certinho|tudo certinho|certinho|esta tudo certo|tudo ok|ta ok|pode sim|sim sim|isso ai|manda ver|pode fechar|fecha|pode seguir|segue|confirma ai|confirma|sim|pode|isso|ok|okay|confirm\w*|certo|beleza|fechado|fechou|perfeito|correto|claro|bora|manda|pode mandar|tudo certo|ta certo|esta certo|ta otimo|show|uhum|aham)\b/.test(r26) && !/\b(nao|mudar|muda|alterar|altera|trocar|troca|errad[oa]|corrig\w*|cancel\w*|desist\w*|espera|perai|mas|so que|porem)\b/.test(r26)) msg='1';
+    // 23/12 — só confirma com um "sim" limpo. "ok sábado", "sim, 3 bandejas", "beleza, vou pensar" não confirmam: são tratados mais abaixo.
+    else if((e==='confirmacao'||e==='endereco_opcao') && /^\s*(?:👍|👍🏻|👍🏼|👍🏽|👍🏾|👍🏿|👌|✅|☑️|✔️)+\s*$/u.test(msgOriginal)) msg='1';
+    else if(e==='confirmacao' && !msgOriginal.includes('?')) { const sl=simLimpo32(); if (sl===true) msg='1'; else if (sl===false) SIM_COM_RESTO32=true; }
     else if((e==='confirmacao'||e==='endereco_opcao') && /^\s*(👍|👍🏻|👍🏼|👍🏽|👍🏾|👍🏿|👌|✅|☑️|✔️)+\s*$/u.test(msgOriginal)) msg='1';
     else if(e==='adicionar_outro' && /^(nao|so isso|e so|so|apenas isso|somente isso|so esse|so essa|so essas|so esses|nao obrigad[oa]|nao precisa|por enquanto nao|por enquanto so)\b/.test(r26) && !/\b(mais|outro|outra|tambem|adicionar)\b/.test(r26)) msg='2';
     else if(['produto','produto_opcao','quantidade','quantidade_livre'].includes(e) && /^(voltar|volta|anterior|voltar atras)$/.test(r26)) msg='0';
   }
 }
+// 23/12 — antes de ler a quantidade: número por extenso, decimal, "não quero 2", "ontem comprei 2", "3 ou 4".
+var QTD_DUVIDA32=false;
 function qtdPedidoTexto(r){
+  QTD_DUVIDA32=false;
+  const cru=norm(String(msgOriginal||''));
+  if (/\d+[.,\/]\d+\s*(?:bandejas?|cartelas?)/.test(cru)) { QTD_DUVIDA32=true; return null; }
+  const Nb=new RegExp(`\\b${NQ32}\\s*(?:bandejas?|cartelas?|caixas?|pentes?)\\b`);
+  if (Nb.test(numExt32(cru))) {
+    const partes=numExt32(cru).split(/[.;!?\n]+|,|\b(?:mas|agora|porem|so que|dessa vez|desta vez)\b|(?<!\bnao )(?=\bquero\b)|(?=\baliais\b)/).map(x=>x.trim()).filter(Boolean);
+    const alheia=x=>/\b(nao (?:quero|vou querer|preciso|precisa)|pedi|comprei|comprou|compraram|compramos|recebi|veio|vieram|ganhei|tenho|sobrou|sobraram|ultima vez|ontem|semana passada|mes passado|nunca|tem|dura|duram|paguei|pagar)\b/.test(x) && !/^(?:quero|manda|me ve)\b/.test(x);
+    const boas=partes.filter(x=>Nb.test(x) && !alheia(x));
+    const ali=numExt32(cru).match(new RegExp(`\\b(?:alias|na verdade|quer dizer|digo|melhor|ops)\\W+(?:quero |sao |e )?${NQ32}\\b(?!\\s*(?:h|horas?|reais))`));
+    if (ali) return vq32(ali[1]);
+    if (!boas.length) return null;
+    const todos=boas.flatMap(x=>[...x.matchAll(new RegExp(`\\b${NQ32}\\s*(?:bandejas?|cartelas?|caixas?|pentes?)\\b`,'g'))].map(y=>vq32(y[1])));
+    if (new Set(todos).size>1 || todos.length>1 || new RegExp(`\\b${NQ32}\\s+ou\\s+${NQ32}\\b`).test(cru)) { QTD_DUVIDA32=true; return null; }
+    return todos[0]>=1 && todos[0]<=999 ? todos[0] : null;
+  }
+  r=numExt32(r);
   { const s=String(r||'');
     if (/^(so|apenas|somente)\s+(uma|um|1)(\s+bandeja)?(\s+mesmo)?$|^(uma|um|1)\s+so$/.test(s)) return 1;
     { const w=s.match(/^(?:umas?|uns|tipo|uma)?\s*(\d{1,3}|um|uma|dois|duas|tres)\s+de\s+30(?:\s+ovos)?$/); if (w) { const v=Number(/^\d+$/.test(w[1])?w[1]:NUM_PALAVRA[w[1]]); if (v>=1 && v<=999) return v; } }
@@ -1162,6 +1391,9 @@ function anexarComplemento(t){
 function cidadeNoMeio29(input){
   const ks=Object.keys(NOMES_CIDADE29).sort((a,b)=>b.length-a.length);
   const segs=String(input||'').split(/\s*(?:,|;|\s-\s|\n)\s*/).map(x=>norm(x).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  if (/\bitaverde(?:\s*[\/-]?\s*sp)?\s*$/i.test(norm(input))) return ''; // 23/12 — disse que é em Itaverde
+  if (segs.length>1 && ks.includes(segs[0]) && !['lorena','aparecida','roseira'].includes(segs[0]) && /^(rua|r|av|avenida|travessa|estrada|alameda|praca|rodovia)\b/.test(segs[1])) return NOMES_CIDADE29[segs[0]];
+  { const cn=segs.join(' , ').match(new RegExp(`\\d\\s+(${ks.join('|')})\\b(?!\\s*\\d)`)); if (cn) return NOMES_CIDADE29[cn[1]]; }
   for (let i=1;i<segs.length;i++){ const sg=segs[i].replace(/^(cidade|cidade de|em|de)\s+/,'').replace(/\s+(sp|s p)$/,''); if (ks.includes(sg)) return NOMES_CIDADE29[sg]; }
   const n=norm(input).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ');
   for (const k of ks) if (new RegExp('\\b(moro em|moro no|sou de|fica em|e em|entrega em|entregam em|aqui em)\\s+'+k+'\\b').test(n)) return NOMES_CIDADE29[k];
@@ -1173,7 +1405,7 @@ function guarda29(tipo){
   const t=String(msgOriginal||'').trim(); const n=r26;
   const prompt = tipo==='bairro' ? 'qual é o *bairro* da entrega?' : 'qual é o *nome* de quem vai receber o pedido?';
   if (msg==='0' || /^(voltar|volta|voltar atras|anterior|retornar)$/.test(n)) {
-    if (/^alter_/.test(st.etapa)) { st.etapa='confirmacao'; return response(resumo()); }
+    if (/^alter_/.test(st.etapa)) { if (!st.bairro && st.endAnt32) { st.endereco=st.endAnt32.e; st.bairro=st.endAnt32.b; } st.etapa='confirmacao'; return response(`Sem problema 😊 Nada foi mudado.\n\n${resumo()}`); }
     st.etapa='endereco'; return response(`Sem problema 😊 Vamos voltar ao endereço.\n\n${promptAtual()}`);
   }
   if (t.includes('?') || (/^(qual|quais|quanto|quantos|aceita|aceitam|tem|da pra|que horas|como|onde|posso|vcs|voces|vc|voce)\b/.test(n) && n.split(' ').length>=3)) {
@@ -1186,7 +1418,8 @@ function guarda29(tipo){
     if (tipo==='bairro' && /^nao sei/.test(n)) return response(`Sem problema 😊 Me manda então uma *referência* perto da sua casa (ex.: perto da escola X) ou o nome do bairro que aparece na conta de luz.`);
     return response(`Não entendi 😅 Pra seguir: ${prompt}`);
   }
-  if (tipo==='bairro') { const cb=cidadeNoMeio29('x, '+t); if (cb) { FORA29=cb; st.endereco=''; st.bairro=''; st.etapa='endereco'; return response(textoFora29(cb)); } }
+  if (tipo!=='bairro' && /\b(?:em|cidade|moro|fica)\b/.test(n)) { const cb=Object.keys(NOMES_CIDADE29).sort((a,b)=>b.length-a.length).find(k=>new RegExp(`\\b(?:em|e|cidade(?: e)?|cidade de) ${k}\\b`).test(n)); if (cb) { FORA29=NOMES_CIDADE29[cb]; st.endereco=''; st.bairro=''; st.etapa='endereco'; return response(textoFora29(FORA29)); } }
+  if (tipo==='bairro') { const cb=cidadeNoMeio29('x, '+t) || (()=>{ const k=Object.keys(NOMES_CIDADE29).find(k=>new RegExp(`\\b(?:de|em|da)\\s+${k}$`).test(n)); return k ? NOMES_CIDADE29[k] : ''; })(); if (cb) { FORA29=cb; st.endereco=''; st.bairro=''; st.etapa='endereco'; return response(textoFora29(cb)); } }
   return null;
 }
 function parseEndereco26(input){
@@ -1213,15 +1446,27 @@ function proximoPasso(){
 function dataPorTexto(t){
   // 27/10 — horário ("11:00 h", "18h", "depois das 11") não é data.
   const t2=String(t||'').replace(/\b(?:quero|queria|vou querer|manda|me manda|preciso de|gostaria de)\s+\d{1,3}\b/gi,' ') /* 10/11: "quero 4 para quinta feira" */.replace(/\b\d{1,3}\s*(?:min|minutos?|minutinhos?|horas?|hrs?)\b/gi,' ').replace(/(?<![A-Za-zÀ-ÿ])(?:[aà]s|pelas|pelos|l[aá] pelas|depois d[ao]s?|a partir d[ao]s?|antes d[ao]s?|at[eé] [aà]s|das|perto d[ao]s)\s*\d{1,2}(?:\s*(?::|h)\s*\d{0,2})?\b/gi,' ').replace(/\b\d{1,2}\s*(?:h|hs|hrs)\b/gi,' ').replace(/\b(?:apto?|apartamento|bloco|bl|casa|n[uú]mero|n[º°o.]|sala|andar|torre|lote|quadra)\s*\.?\s*\d{1,4}\b/gi,' ') /* 07/11: horário e nº de apto não são dia */.replace(/\b(?:bom\s+dia|boa\s+tarde|boa\s+noite)\b/gi,' ').replace(/\b\d{1,3}\s*(?:bandejas?|band\.?|ovos|duzias?|dúzias?|cartelas?|unidades?|un\.?)\b/gi,' ').replace(/\b(?:rua|r\.?|av\.?|avenida|travessa|tv\.?|pra[cç]a|alameda|estrada|rodovia|viela|largo|vila|jardim|jd\.?)\s+(?:\d{1,2}|[A-Za-zÀ-ÿ]+(?:\s+e\s+[A-Za-zÀ-ÿ]+)?)\s+de\s+(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|[A-Za-zÀ-ÿ]+)/gi,' ').replace(/\b(?:rua|r\.?|av\.?|avenida|travessa|tv\.?|pra[cç]a|alameda|estrada|rodovia)\s+[^,\n]{1,40}?\s+\d{1,5}\b/gi,' ').replace(/\b\d{1,2}\s*[:h]\s*\d{2}\s*(?:h|hs|hrs|horas?)?(?!\d)/gi,' ').replace(/\b\d{1,2}\s*(?:h|hs|hrs|horas)\b/gi,' ').replace(/\b(?:as|às|das|ate as|até as|depois das|antes das|a partir das|apos as|após as|perto das)\s+\d{1,2}\b/gi,' ');
-  const n=giria26(semPontuacao(t2));
-  const ops=[...new Set([...(Array.isArray(st.opcoesEntrega)?st.opcoesEntrega:[]), ...odDatasDisponiveis(6).map(o=>o.data)])].map(odInfo).filter(Boolean).sort((a,b)=>a.data<b.data?-1:1);
+  // 23/12 — nº da casa depois da vírgula, "ter/dom" que não são dia, dia negado e mês por extenso.
+  const MES32={janeiro:1,fevereiro:2,marco:3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
+  const t3=t2.replace(/\b(?:rua|r\.?|av\.?|avenida|travessa|tv\.?|pra[cç]a|alameda|estrada|rodovia)\s+[^,\n]{2,60},\s*(?:n[º°o.]*\s*)?\d{1,5}\b(?!\s*\/)/gi,' ');
+  LONGE_DATA32=false;
+  { const mx=norm(t2).match(/\b(\d{1,2})\s*(?:de\s+)?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/) || null, my=String(t2).match(/\b(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?\b/);
+    const dd=mx?Number(mx[1]):my?Number(my[1]):0, mm=mx?MES32[mx[2]]:my?Number(my[2]):0, yy=my&&!mx&&my[3]?Number(my[3].length===2?'20'+my[3]:my[3]):0;
+    if (dd>=1 && dd<=31 && mm>=1 && mm<=12) { const perto=[...new Set([...(Array.isArray(st.opcoesEntrega)?st.opcoesEntrega:[]),...odDatasDisponiveis(6).map(o=>o.data)])].sort(); const f=perto.find(x=>{ const [Y,M,D]=x.split('-').map(Number); return D===dd && M===mm && (!yy || yy===Y); });
+      if (f) return f; const ag=odAgora(); const alvo=new Date(yy||ag.getFullYear()+(mm<ag.getMonth()+1?1:0),mm-1,dd); LONGE_DATA32=perto.length>0 && odYmd(alvo)>perto[perto.length-1]; return 'indisp'; } }
+  let n=giria26(semPontuacao(t3)).replace(/(^|\b(?:pra|para|na|no|de|proxima|proximo)\s+)?\b(ter|dom)\b(?=\s*$|\s+(?:feira|de manha|de noite|a noite))?/g,(m,a,k,o,all)=>(all.trim()===k || (a!==undefined && a!=='' )) ? m : (new RegExp('^'+k+'\\b(?:\\s+(?:feira|de|a)\\b|$)').test(all) ? m : ' '));
+  const NG32=semDiaNegado32(n); n=NG32.n; DIA_NEG32=NG32.neg.length>0;
+  const negDatas=new Set(); { const nd=['domingo','segunda','terca','quarta','quinta','sexta','sabado']; const ag=odAgora(); for (const g of NG32.neg) { const k=nd.findIndex(x=>g.startsWith(x)); if (k>=0) negDatas.add('w'+k); else if (/^hoje/.test(g)) negDatas.add('d0'); else if (/^amanha/.test(g)) negDatas.add('d1'); else { const q=g.match(/^dia (\d+)/); if (q) negDatas.add('n'+Number(q[1])); } } }
+  if (/\bou\b/.test(n) && [...new Set(n.match(/\b(hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/g)||[])].length>1) return null; // "quinta ou sábado": pergunta
+  const ops=[...new Set([...(Array.isArray(st.opcoesEntrega)?st.opcoesEntrega:[]), ...odDatasDisponiveis(6).map(o=>o.data)])].map(odInfo).filter(Boolean).sort((a,b)=>a.data<b.data?-1:1)
+    .filter(o=>{ if(!negDatas.size) return true; const [Y,M,D]=o.data.split('-').map(Number); return !(negDatas.has('w'+new Date(Y,M-1,D).getDay()) || negDatas.has('n'+D) || (o.hoje && negDatas.has('d0')) || (o.amanha && negDatas.has('d1'))); });
   if(!ops.length || !n) return null;
   if(/\b(qualquer|tanto faz|o mais rapido|mais rapido|a primeira|primeira|o quanto antes|mais cedo|o mais cedo|proxima entrega|a proxima|primeira data)\b/.test(n)) return ops[0].data;
   // 26/10 (2)
   const difDe=(o)=>{ const a=odAgora(); const h0=new Date(a.getFullYear(),a.getMonth(),a.getDate()); const [Y,M,D]=o.data.split('-').map(Number); return Math.round((new Date(Y,M-1,D)-h0)/86400000); };
   if(/\bdepois de amanha\b/.test(n)) { const f=ops.find(o=>difDe(o)===2); return f ? f.data : 'indisp'; }
   if(/\b(fim de semana|final de semana|fim da semana|final da semana)\b/.test(n)) { const f=ops.find(o=>{ const [Y,M,D]=o.data.split('-').map(Number); return [0,6].includes(new Date(Y,M-1,D).getDay()); }); return f ? f.data : 'indisp'; }
-  if(/\b(semana que vem|proxima semana|outra semana)\b/.test(n)) { const a=odAgora(); const ate=7-a.getDay(); const f=ops.find(o=>difDe(o)>=ate+1); return f ? f.data : 'indisp'; }
+  if(/\b(semana que vem|proxima semana|outra semana)\b/.test(n)) { const a=odAgora(); const ate=7-a.getDay(); const wd32=['domingo','segunda','terca','quarta','quinta','sexta','sabado'].findIndex(x=>new RegExp('\\b'+x+'\\b').test(n)); const f=ops.find(o=>{ const [Y,M,D]=o.data.split('-').map(Number); return difDe(o)>=ate+1 && (wd32<0 || new Date(Y,M-1,D).getDay()===wd32); }); return f ? f.data : 'indisp'; }
   if(!/\b(hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia)\b/.test(n) && !/\d/.test(n)) {
     if(/\b(de manha|pela manha|manha|cedo|de manhazinha)\b/.test(n)) { const f=ops.find(o=>o.inicio<12); return f ? f.data : 'indisp'; }
     if(/\b(a noite|de noite|noite|a tarde|de tarde|tarde|depois do trabalho|depois das 18)\b/.test(n)) { const f=ops.find(o=>o.inicio>=12); return f ? f.data : 'indisp'; }
@@ -1229,7 +1474,8 @@ function dataPorTexto(t){
   if(/\bhoje\b/.test(n)) { const f=ops.find(o=>o.hoje); return f ? f.data : 'indisp'; }
   if(/\bamanha\b/.test(n)) { const f=ops.find(o=>o.amanha); return f ? f.data : 'indisp'; }
   const dm=n.match(/\b(?:dia\s*)?(\d{1,2})(?:\s+(\d{1,2}))?\b/);
-  if(dm && Number(dm[1])>=1 && Number(dm[1])<=31 && (!dm[2] || (Number(dm[2])>=1 && Number(dm[2])<=12)) && (Number(dm[1])>3 || /\bdia\b/.test(n) || dm[2])){
+  const wk32=['domingo','segunda','terca','quarta','quinta','sexta','sabado'].findIndex(x=>new RegExp('\\b'+x+'\\b').test(n));
+  if(dm && !(wk32>=0 && !/\bdia\b/.test(n) && !dm[2] && !ops.some(o=>{ const [Y,M,D]=o.data.split('-').map(Number); return D===Number(dm[1]) && new Date(Y,M-1,D).getDay()===wk32; })) && Number(dm[1])>=1 && Number(dm[1])<=31 && (!dm[2] || (Number(dm[2])>=1 && Number(dm[2])<=12)) && (Number(dm[1])>3 || /\bdia\b/.test(n) || dm[2])){
     const dd=String(dm[1]).padStart(2,'0'), mm=dm[2]?String(dm[2]).padStart(2,'0'):null;
     const f=ops.find(o=>o.dd===dd && (!mm || o.mm===mm));
     if (f) return f.data;
@@ -1264,7 +1510,7 @@ function pedidoRapido(q, F31=null){
   if (dtx && dtx!=='indisp' && dataEntregaValida(dtx)) { st.dataEntrega=dtx; extras.push(`📅 ${odRotulo(odInfo(dtx))}`); }
   else if (dtx==='indisp') extras.push('📅 Nesse dia não tem entrega 😕 Você escolhe outro daqui a pouco.'); // 23/12
   const em=msgOriginal.match(/\b((?:rua|r\.|av\.?|avenida|travessa|tv\.?|estrada|alameda|praca|praça|rodovia|viela|largo)\s+[^\n]{4,160})/i);
-  if (em) {
+  if (em && !doisEnderecos32(msgOriginal)) {
     let cand=em[1].replace(/[,.;\s]+(?:em nome d[eoa]|nome|quem (?:vai )?recebe|recebedor)\b[\s\S]*$/i,'').trim();
     for (let i=0;i<4;i++) cand=cand.replace(/[,.;\s]+(?:pra|para|no dia|dia|na|no|amanh[aã]|hoje|ter[cç]a|quinta|s[aá]bado|feira|\d{1,2}\/\d{1,2})\s*$/i,'').trim();
     const r=parseEndereco(cand);
@@ -1273,7 +1519,7 @@ function pedidoRapido(q, F31=null){
   // 31/10 — a IA leu o endereço (só vale o que está escrito na mensagem).
   if (!st.endereco && F31) { const e31=enderecoDoForm31(F31); if (e31) { const r=parseEndereco26(e31); if (r.ok) { st.endereco=r.endereco; st.bairro=r.bairro||''; st.enderecoPre=true; extras.push(`📍 ${st.endereco}`); } } }
   const nm=msgOriginal.match(/\b(?:em nome d[eoa]|nome[:\s]+|quem (?:vai )?receber?(?: [ée])?(?: (?:a|o))?[:\s]+|recebedor[:\s]+)\s*([A-Za-zÀ-ÿ]{2,}(?:\s+(?:e|ou)\s+[A-Za-zÀ-ÿ]{2,}|\s+[A-ZÀ-Ý][a-zà-ÿ]+)?)/);
-  if (nm && st.endereco) { st.recebedor=nm[1].trim(); extras.push(`👤 ${st.recebedor}`); }
+  if (nm && st.endereco) { st.recebedor=nm[1].replace(/\s+(?:e\s+)?(?:s[aá]bado|quinta|ter[cç]a|hoje|amanh[aã])$/i,'').trim(); extras.push(`👤 ${st.recebedor}`); }
   if (!st.recebedor && st.endereco && F31) { const n31=nomeDoForm31(F31); if (n31) { st.recebedor=n31; extras.push(`👤 ${st.recebedor}`); } }
   if (extras.length) PREFIXO31=`Anotei: *${q}x ${p.nome}* 👍\n${extras.join('\n')}`;
   return response(`Anotei: *${q}x ${p.nome}* 👍${extras.length ? `\n${extras.join('\n')}` : ''}\n\n${adicionarOutro()}`);
@@ -1296,16 +1542,27 @@ if (/^(menu|inicio|início|voltar ao menu)$/.test(mnorm)) {
   return response(menu());
 }
 
-const humano=/\b(falar|conversar)\s+(?:com\s+)?(?:o\s+|a\s+|um\s+|uma\s+|alguem\s+(?:da|de)\s+)?(atendente|pessoa|humano|equipe|marta|alguem|gente|voces)\b|\bquero\s+(?:um\s+|uma\s+|o\s+|a\s+)?(atendente|humano)\b|\bquero\s+(?:falar\s+com\s+)?uma\s+pessoa\b|atendimento humano/.test(semPontuacao(msgOriginal)) || /^(atendente|humano|pessoa|marta|ajuda|socorro|falar com alguem|falar com a marta|chamar a marta|quero falar com alguem)$/.test(r26raw);
+const humano=/\b(falar|conversar)\s+(?:com\s+)?(?:o\s+|a\s+|um\s+|uma\s+|alguem\s+(?:da|de)\s+)?(atendente|pessoa|humano|equipe|marta|alguem|gente|voces|dona|dono|responsavel|gerente)\b|\b(?:passa|passar|transfere|chama|chamar) (?:pra|para|pro|o|a|um|uma)?\s*(?:um |uma |o |a )?(?:atendente|humano|pessoa|responsavel|dona|dono)\b|\bquero (?:gente|falar com gente)\b|\bquero\s+(?:um\s+|uma\s+|o\s+|a\s+)?(atendente|humano)\b|\bquero\s+(?:falar\s+com\s+)?uma\s+pessoa\b|atendimento humano/.test(semPontuacao(msgOriginal)) || /^(atendente|humano|pessoa|marta|ajuda|socorro|falar com alguem|falar com a marta|chamar a marta|quero falar com alguem)$/.test(r26raw);
 // 26/10 (2) — reclamação / problema com pedido vai direto para a Marta.
-const reclamacao=/\b(nao chegou|ainda nao chegou|nao veio|nao recebi|cade meu pedido|cade o pedido|cade meus ovos|atrasad[oa]|atrasou|ta demorando|esta demorando|quebrad[oa]s?|trincad[oa]s?|rachad[oa]s?|veio errado|veio faltando|faltou ovo|faltou bandeja|faltou uma|faltando ovo|faltando bandeja|estragad[oa]s?|podres?|mal cheiro|cheiro ruim|reclamacao|reclamar|devolver|devolucao|reembolso|estorno|dinheiro de volta|cobrado errado|cobraram errado|cobrou errado|paguei errado|paguei a mais|paguei duas vezes|deu problema|tive um problema|teve um problema|com problema)\b/.test(r26) && !/\b(se|caso)\b.*\b(quebrad|atrasa)/.test(r26) && !/\b(chave|pix|codigo|mensagem|confirmacao)\b/.test(r26) && !ETAPAS_TEXTO.has(st.etapa);
+const reclForte32=(()=>{ const n=r26, prod='(?:pedido|ovos?|bandejas?|cartelas?|entrega|encomenda|nada|produto)';
+  if (/\b(passei mal|passou mal|passaram mal|passamos mal|alergi\w*|hospital|intoxic\w*|vomit\w*|diarreia)\b/.test(n)) return true;
+  if (/\?/.test(msgOriginal) && /\b(se|pra nao|para nao|caso)\b/.test(n)) return false;
+  if (/\b(nao quero|sem) (?:nenhum )?(?:ovo |ovos )?(quebrad|trincad|rachad)/.test(n)) return false;
+  return /\b(quero reclamar|fazer (?:uma )?reclamacao|quero (?:meu )?dinheiro de volta|quero reembolso|quero devolver)\b/.test(n)
+    || /\bfed(?:endo|ido|ida|em|e|or)\b/.test(n) || /\b(?:veio|vieram|chegou|chegaram|recebi|estao|estavam|tava|tavam)\b(?: \w+){0,5} (?:quebrad|podre|estragad|trincad|rachad|vencid|errad|ruim|ruins)\w*/.test(n) || /\bovos? (?:podres?|estragados?)\b/.test(n)
+    || /\bveio (?:so|somente|apenas|a menos|menos|faltando)\b|\bvieram (?:so|somente|apenas|a menos|menos|faltando)\b|\bfaltou (?:\d+|uma?|duas) (?:bandejas?|cartelas?|ovos?)\b/.test(n)
+    || /\b(?:pedi|comprei|encomendei|paguei|fiz o pix|fiz um pix)\b.*\b(?:e|mas|so) (?:so )?(?:veio|vieram|nao veio|nao chegou|nao recebi|nao entregaram|ninguem)\b/.test(n) || /\bninguem (?:entregou|veio|apareceu|trouxe)\b/.test(n)
+    || new RegExp(`\\b(?:nao (?:chegou|chegaram|recebi|veio|vieram|entregaram))\\b(?: (?:ainda|o|a|os|as|meu|minha|meus|minhas|ate agora|aqui))* ${prod}\\b`).test(n) || /\bnao (?:chegou|recebi)\b.*\b(ovos?|bandejas?|meu pedido)\b/.test(n) || /\besperando (?:desde|ate agora|ha|faz)\b/.test(n);
+})();
+const elogio32=/\b(ovo|ovos) (?:bom|bons|maravilh\w*|otim\w*|delici\w*|top)\b|\bnunca mais compro (?:em|no|na|ovo no|ovos? de) (?:mercado|outro|outra|supermercado)|\bso com voces\b|\b(adorei|amei|perfeitos?|maravilhos\w*)\b/.test(r26);
+const reclamacao=reclForte32 || (/\b(nao chegou|ainda nao chegou|nao veio|nao recebi|cade meu pedido|cade o pedido|cade meus ovos|(?<!(?:to|estou|tou) )atrasad[oa]|atrasou|ta demorando|esta demorando|(?<!(?:interfone|campainha|portao|elevador)(?: ta| esta| e)? )quebrad[oa]s?|trincad[oa]s?|rachad[oa]s?|veio errado|veio faltando|faltou ovo|faltou bandeja|faltou uma|faltando ovo|faltando bandeja|estragad[oa]s?|podres?|mal cheiro|cheiro ruim|reclamacao|reclamar|devolver|devolucao|reembolso|estorno|dinheiro de volta|cobrado errado|cobraram errado|cobrou errado|paguei errado|paguei a mais|paguei duas vezes|deu problema|tive um problema|teve um problema|com problema)\b/.test(r26) && !/\b(se|caso|pra nao|para nao|nao quero ovos?)\b.*\b(quebrad|atrasa)/.test(r26) && !/\b(chave|pix|codigo|mensagem|confirmacao)\b/.test(r26) && !ETAPAS_TEXTO.has(st.etapa));
 // 31/10 (tarde) — cliente irritado: chama a Marta na hora (fica registrado como cliente_irritado).
-if (!['endereco','alter_endereco','bairro','alter_bairro','recebedor','alter_recebedor'].includes(st.etapa) && /\b(absurdo|absurda|pessimo|pessima|horrivel|ridiculo|ridicula|vergonha|palhacada|porcaria|merda|porra|caralho|puta que|pqp|vsf|vtnc|cacete|desrespeito|falta de respeito|enganad[oa]|golpe|golpista|procon|denunciar|denuncia|reclame aqui|processar|nunca mais compro|nunca mais vou comprar|pior atendimento|que atendimento|um lixo|sacanagem|safad[oa]|ladrao|ladroes|roubaram)\b/.test(r26raw)) {
+if (!['endereco','alter_endereco','bairro','alter_bairro','recebedor','alter_recebedor'].includes(st.etapa) && !elogio32 && !(st.etapa==='confirmacao' && /^(sim|isso|ok|pode) (porra|caralho|cacete)$/.test(r26raw)) && /\b(absurdo|absurda|pessimo|pessima|horrivel|ridiculo|ridicula|vergonha|palhacada|porcaria|merda|porra|caralho|puta que|pqp|vsf|vtnc|cacete|desrespeito|falta de respeito|enganad[oa]|golpe|golpista|procon|denunciar|denuncia|reclame aqui|processar|nunca mais compro|nunca mais vou comprar|pior atendimento|que atendimento|um lixo|sacanagem|safad[oa]|ladrao|ladroes|roubaram)\b/.test(r26raw)) {
   IRRITADO31=true;
   return response('Poxa, sinto muito pelo transtorno 😟 Já chamei a Marta para falar com você por aqui. Ela responde assim que possível.', 'humano');
 }
 // 31/10 (tarde) — "cadê meu pedido?": responde com a situação real do pedido (só chama a Marta se já passou do horário).
-if (PED31.ok && /\b(cade (o |meu |os |meus )?(pedido|ovos?|encomenda|entrega)|meu pedido (ja )?(saiu|vem|chega|vai chegar|esta vindo|ta vindo)|ja saiu|saiu (pra|para) entrega|vai demorar|ta chegando|esta chegando|que horas (chega|vem|o entregador)|status do (meu )?pedido|como (esta|ta) (o )?meu pedido|ainda vem|vai vir hoje|vem hoje|chega hoje|ta vindo|esta vindo|previsao de entrega|previsao)\b/.test(r26) && !/\b(quebrad|trincad|rachad|errad|faltou|faltando|estragad|podre)\w*/.test(r26)) {
+if (PED31.ok && /\b(cade (o |meu |os |meus |as |minhas? |a )?(\d+ )?(pedido|ovos?|bandejas?|encomenda|entrega)|meu pedido (ja )?(saiu|vem|chega|vai chegar|esta vindo|ta vindo)|ja saiu|saiu (pra|para) entrega|vai demorar|ta chegando|esta chegando|que horas (chega|vem|o entregador)|status do (meu )?pedido|como (esta|ta) (o )?meu pedido|ainda vem|vai vir hoje|vem hoje|chega hoje|ta vindo|esta vindo|previsao de entrega|previsao)\b/.test(r26) && !/\b(quebrad|trincad|rachad|errad|faltou|faltando|estragad|podre)\w*/.test(r26)) {
   const p=pedAberto31();
   if (p) {
     const ds=String(p.data_entrega || ''); const hoje=odYmd(odAgora());
@@ -1323,8 +1580,10 @@ if (PED31.ok && /\b(cade (o |meu |os |meus )?(pedido|ovos?|encomenda|entrega)|me
   if (ult && /entregue/i.test(String(ult.status||''))) return response(`✅ Seu último pedido *#${ult.numero_pedido}* consta como *entregue*${ult.atualizado_em ? ` (${horaSP31(ult.atualizado_em)})` : ''}. Se não chegou aí, digite *atendente* que a Marta resolve. 🙏`);
 }
 if (reclamacao) {
+  // 23/12 — saúde: chama a Marta na hora, sem pedir foto
+  if (/\b(passei mal|passou mal|passaram mal|passamos mal|alergi\w*|hospital|intoxic\w*|vomit\w*|diarreia)\b/.test(r26)) { OCORRENCIA31=true; return response('Sinto muito 😟 Já chamei a Marta para falar com você agora. Se a pessoa estiver passando mal, procure atendimento médico ou ligue *192* (SAMU).', 'humano'); }
   // 31/10 (tarde) — produto com problema vira "ocorrência" (aparece no painel) e o bot já pede a foto.
-  if (/\b(quebrad|trincad|rachad|estragad|podre|vencid|veio errad|veio faltando|faltou|faltando|mal cheiro|cheiro ruim|devolv|reembolso|estorno|dinheiro de volta)\w*/.test(r26)) {
+  if (/\b(quebrad|trincad|rachad|estragad|podre|vencid|fed(?:endo|ido)|veio errad|veio faltando|faltou|faltando|mal cheiro|cheiro ruim|devolv|reembolso|estorno|dinheiro de volta)\w*/.test(r26)) {
     OCORRENCIA31=true;
     const pa=pedAberto31() || (PED31.pedidos||[])[0];
     return response(`Poxa, sinto muito! 😟 Já avisei a Marta${pa ? ` sobre o pedido *#${pa.numero_pedido}*` : ''}.\n\nSe puder, manda uma *foto* aqui — ajuda ela a resolver mais rápido. Ela responde por aqui assim que possível.`, 'humano');
@@ -1341,11 +1600,13 @@ if (humano || (st.etapa==='menu' && msg==='4')) {
 {
   const pa29=pedAberto31();
   const ociosa29=['menu','pos_pedido','precos','info_entrega','data_pre',''].includes(st.etapa);
-  const muda29=/\b(mudar|muda|mude|trocar|troca|alterar|altera|remarcar|adiantar|antecipar|adiar|mais cedo|mais tarde|outro dia|outra data|outro horario|outro endereco|aumentar|diminuir|acrescentar|adicionar|tirar)\b/.test(r26)
+  const muda29=/\b(mudar|muda|mude|trocar|troca|alterar|altera|remarcar|adiantar|antecipar|adiar|mais cedo|mais tarde|outro dia|outra data|outro horario|outro endereco|aumentar|diminuir|acrescentar|adicionar|tirar|na verdade|errei|faltou o (?:numero|apto|bloco)|esqueci de (?:falar|dizer|colocar)|nao vou estar|nao estarei|o numero e|a casa e)\b/.test(r26)
+    || (/^(?:e |eh )?(?:sao|era|eram)\s+/.test(r26) && /\bbandejas?\b/.test(r26))
     || /\bmais\s+(\d{1,3}|uma|duas|tres|quatro|cinco)\b.*\b(no|do|ao|pro|para o)\s+(meu\s+)?pedido\b/.test(r26)
     || /\b(vou chegar|so chego|chego)\b.*\b(na|no|de)?\s*(terca|quinta|sabado|hoje|amanha)\b/.test(r26);
   // quando cita "pedido" com mudar/alterar, segue o fluxo antigo de alteração (que já existe)
   const legado29=st.etapa!=='data_pre' && (/\balterar\b.*\bpedido\b|\bpedido\b.*\balterar\b/i.test(msg) || (/\b(mudar|trocar|corrigir|editar|alterar)\b/.test(r26) && /\b(meu pedido|do pedido|o pedido|pedido|endereco do pedido|dia do pedido|data do pedido)\b/.test(r26)));
+  if (pa29 && ociosa29 && /\bnao (?:quero|vou querer) mais\b/.test(r26) && /\b(bandejas?|pedido|ovos?|\d+)\b/.test(r26)) return perguntarCancelamento(); // 23/12
   if (pa29 && ociosa29 && muda29 && !legado29 && !/\b(cancel\w*|desist\w*)\b/.test(r26)) {
     st=fresh('pos_pedido');
     EXTRAS31.push({ para:'marta', texto:`✏️ *Cliente quer mudar o pedido #${pa29.numero_pedido}*\n👤 ${String(d.pushName || 'Cliente')} (${String(d.chatId || '').split('@')[0]})\n💬 "${String(msgOriginal ?? '').trim().slice(0,160)}"` });
@@ -1360,12 +1621,13 @@ function lugarFora32(){
   const n=r26;
   if (/\bitaverde\b/.test(n) || /\b(rua|r|av|avenida|travessa|tv|estrada|alameda|rodovia|praca|bairro|jardim|jd|vila|vl|parque|pq|residencial|condominio|cond|chacara|sitio)\b/.test(n)) return null;
   if (!/\b(entreg\w*|levam?|levar|mandam?|mandar|envi\w*|cheg(?:a|am|ar)|vende[mr]?|quero|queria|atende[mr]?|moro|sou d[aeo]|fico|estou|to)\b/.test(n)) return null;
+  if (/\b(viaj\w*|minha casa|em casa)\b/.test(n)) return null; // 23/12 — onde a pessoa está não é onde entrega
   const cid={...NOMES_CIDADE29,'sao jose':'São José dos Campos',sp:'São Paulo'}, nomesDeGente=['lorena','aparecida','roseira'];
   for (const k of Object.keys(cid).sort((a,b)=>b.length-a.length)) {
-    const prep=nomesDeGente.includes(k) ? '(?:em|ate|sou de)' : '(?:em|no|na|ate|sou d[aeo]|pra|para|pro)';
+    const prep=k==='sao jose' ? '(?:em|sou de)' : nomesDeGente.includes(k) ? '(?:em|ate|sou de)' : '(?:em|no|na|ate|sou d[aeo]|pra|para|pro)';
     if (new RegExp(`\\b${prep}\\s+(?:o |a )?${k}\\b${SOLUGAR32}`).test(n)) return {cidade:cid[k]};
   }
-  if (/\b(?:pra|para)\s+(?:o |a )?(?:salvador|santos|belem)\b/.test(n)) return null; // pode ser nome de quem recebe
+  if (/\b(?:pra|para)\s+(?:o |a )?(?:salvador|santos|belem)\b/.test(n) || /\bn[oa] (?:santa catarina|belem|santos|salvador|goias|recife|parana)\b/.test(n)) return null; // pode ser nome de quem recebe
   return new RegExp(`\\b(?:em|no|na|nos|nas|ate|d[aeo]s?|pra|para|pro)\\s+(?:o |a |os |as )?(?:${LONGE32})\\b${SOLUGAR32}`).test(n) ? {cidade:''} : null;
 }
 function lugarDesconhecido32(){
@@ -1453,9 +1715,9 @@ function extrairRefPedido(t){
   return n ? String(n[1]) : '';
 }
 // "não quero cancelar", "não vou desistir" etc. nunca disparam cancelamento.
-const negouCancelamento=/\bn[aã]o\b[^.!?\n]*\b(cancel|desist)/i.test(msg);
+const negouCancelamento=/\bn[aã]o\b[^.,;!?\n]*\b(cancel|desist)/i.test(msg) || /\bcancela(r)? nao\b/.test(r26);
 function perguntarCancelamento(){
-  st.cancelarRef=extrairRefPedido(msg);
+  st.cancelarRef=extrairRefPedido(msg) || (pedidoCitado32() ? String(pedidoCitado32().numero_pedido) : '');
   st.etapa='cancelar_pergunta';
   const alvo=st.cancelarRef ? ` *#${st.cancelarRef}*` : '';
   return response(`Você quer mesmo cancelar o pedido${alvo}?\n\n1️⃣ Sim, cancelar\n2️⃣ Não, manter o pedido`);
@@ -1465,12 +1727,19 @@ if (st.etapa==='cancelar_pergunta') {
     st.etapa='cancelar_confirmado';
     return response('', 'cancelar_backend');
   }
+  // 23/12 — "cancela", "não quero mais", "com certeza" cancelam; só um "não" claro mantém; o resto pergunta de novo.
+  if (!negouCancelamento && msg!=='2' && !NAO26.test(r26)) {
+    const pc=pedidoCitado32(); if (pc) st.cancelarRef=String(pc.numero_pedido);
+    if (/\b(cancel\w*|desist\w*|nao quero mais|nao vou querer|com certeza|absoluta|infelizmente|quero sim|sim)\b/.test(r26) && !/\b(manter|mantem|deixa)\b/.test(r26)) { st.etapa='cancelar_confirmado'; return response('', 'cancelar_backend'); }
+    if (!/\b(manter|mantem|deixa|nao|continua|quero sim o pedido)\b/.test(r26)) return response(`Só pra eu não errar 😊 Cancelo o pedido${st.cancelarRef ? ` *#${st.cancelarRef}*` : ''}?\n\n1️⃣ Sim, cancelar\n2️⃣ Não, manter o pedido`);
+  }
   st=fresh('menu');
   return response(`Tudo certo, nada foi cancelado.\n\n${menu()}`);
 }
 // Depois de "pedido não encontrado"/"mais de um pedido": só segue se vier um número de pedido.
 if (st.etapa==='cancelar_confirmado') {
-  const ref=extrairRefPedido(msg);
+  const ref=extrairRefPedido(msg) || (pedidoCitado32() ? String(pedidoCitado32().numero_pedido) : '');
+  if (!ref && !/^(sair|voltar|menu)$/.test(mnorm) && !NAO26.test(r26) && !negouCancelamento && !st.cancelRep32) { st.cancelRep32=true; return response(`Por enquanto nada foi cancelado 😊 Qual é o *número* do pedido que você quer cancelar?`); }
   if (/^(sair|voltar|menu)$/.test(mnorm) || !ref) {
     st=fresh('menu');
     return response(menu());
@@ -1488,33 +1757,38 @@ const etapasPedido=new Set([
 // 07/11 — correção no meio do pedido: "esquece, quero 3", "na verdade quero 3", "muda pra 3 bandejas", "quero 2, não, 3",
 // "deixa pra lá o sábado, quero quinta". Muda só o que foi pedido e segue de onde parou (não cancela, não vira endereço/nome).
 {
-  const CUE29=/\b(na verdade|esquece|deixa pra la|nao quero mais|melhor|muda|mudar|mude|troca|trocar|altera|alterar|corrige|corrigir|ao inves|em vez|errei|quis dizer|me enganei|pensando bem|ops|quero mais|coloca mais|bota mais|poe mais|acrescenta|acrescentar|adiciona|adicionar)\b/;
-  const NUMW29='(\\d{1,3}|uma|um|duas|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)';
-  const temRua29=/\b(rua|r|av|avenida|travessa|tv|estrada|alameda|rodovia|praca|bairro|numero|apto|ap|bloco|casa)\b/.test(r26);
-  if (etapasPedido.has(st.etapa) && !['produto','produto_opcao','quantidade','quantidade_livre'].includes(st.etapa) && (st.carrinho||[]).length && (CUE29.test(r26) || /,\s*n[ãa]o\s*,|\bn[ãa]o\s*,\s*\d/i.test(msgOriginal)) && !temRua29) {
-    const ms=[...r26.matchAll(new RegExp('(?:\\b(mais)\\s+)?\\b'+NUMW29+'\\b(?!\\s*(?:h|hs|horas?|min|minutos?|\\/|de (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)))','g'))];
-    const ult=ms.length ? ms[ms.length-1] : null;
-    const temDia=/\b(hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia)\b/.test(r26);
-    if (ult && !temDia && catalogo.length===1) {
-      const nq=Number(/^\d+$/.test(ult[2]) ? ult[2] : NUM_PALAVRA[ult[2]]);
-      const it=st.carrinho[0]; const novo=ult[1] ? Number(it.q)+nq : nq;
-      const max=estoqueMaximoPara(it.codigo);
-      if (novo>=1 && novo<=Math.min(999, Number(max)||999)) {
-        it.q=novo; st.carrinho=[it];
-        const tela=st.etapa==='confirmacao' ? resumo() : promptAtual();
-        return response(`Trocado! 👍 Agora são *${novo}x ${(mapa.get(String(it.codigo))||{}).nome || 'bandejas'}* — total *${cartInfo().total}*.\n\n${tela}`);
+  const e32=st.etapa, foraQtd=!['produto','produto_opcao','quantidade','quantidade_livre','confirmando','repetir','repetir_indisponivel'].includes(e32);
+  if (etapasPedido.has(e32) && foraQtd && (st.carrinho||[]).length) {
+    { const rd=respostaDuvida32(); if (rd) return rd; }
+    const cancelando=/\b(cancel\w*|desist\w*)\b/.test(r26) || /^(nao quero mais|deixa pra la|esquece)( isso| nada)?$/.test(r26);
+    if (!cancelando && !ETAPAS_TEXTO.has(e32) && !/^\d{1,2}$/.test(msg)) {
+      // na tela do dia, "muda pra opção 3" / "pensando bem a 3" é a 3ª data
+      const op32=e32==='data_entrega' ? r26.match(/\b(?:opcao|a|numero)\s+([1-5])$/) : null;
+      if (op32) msg=op32[1];
+      else if (!msgOriginal.includes('?') && !/^(?:1 si+m|si+m 1)$/.test(r26) && !ADIAR32(r26) && !(SIM_COM_RESTO32 && /\b(se|reais|real|graca)\b/.test(r26))) {
+        const mq=mudancaQtd32(SIM_COM_RESTO32);
+        const pedeDia=e32==='confirmacao' || /\b(muda|mudar|troca|trocar|melhor|na verdade|quero|prefiro|pode ser|esquece|errei)\b/.test(r26);
+        const dt=pedeDia ? dataPorTexto(e32==='data_entrega' ? msgOriginal.split(/(?<!n[ãa]o )\b(?:quero|prefiro|pode ser|melhor|vou querer)\b/i).pop() : msgOriginal) : null;
+        const trocaDia=dt && dt!=='indisp' && dt!==st.dataEntrega && dataEntregaValida(dt);
+        const nota32=/\b(nome|endereco)\b/.test(r26) ? 'Para trocar o nome ou o endereço, escolha *Alterar dados*. ' : '';
+        if (mq && mq.novo) { if (trocaDia) { st.dataEntrega=dt; if (e32==='data_entrega') st.etapa='confirmacao'; } return aplicarQtd32(mq.novo, nota32); }
+        if (mq && mq.casaCerta) return casaCerta32(mq.casaCerta);
+        if (mq && mq.casa) return perguntaCasa32(mq.casa);
+        if (mq && mq.duvida) return perguntaQtd32();
+        if (trocaDia && !horarioSo32()) { st.dataEntrega=dt; st.etapa='confirmacao'; return response(`Trocado! 👍\n\n${recadoNaData29()}${resumo()}`); }
+        if (e32==='confirmacao' && dt==='indisp') return response(`${LONGE_DATA32 ? 'Ainda não consigo marcar para tão longe 😊' : 'Nesse dia não tem entrega 😕'} Entregamos ${textoDiasEntrega()}. O pedido continua para *${odRotulo(odInfo(st.dataEntrega))}*.\n\n${resumo()}`);
+        if (e32==='confirmacao' && !dt && DIA_NEG32 && st.dataEntrega) { st.dataEntrega=''; st.etapa='data_entrega'; return response(`Sem problema 😊 Qual dessas datas fica melhor?\n\n${promptDataEntrega()}`); }
+        if (e32==='confirmacao') { const te=trocaEndereco32(); if (te) return te; }
       }
-      if (novo>=1) return response(`⚠️ Temos *${max}* bandeja(s) disponíveis agora. Seu pedido continua com *${it.q}*.\n\n${st.etapa==='confirmacao' ? resumo() : promptAtual()}`);
-    }
-    if (temDia && ['data_entrega','confirmacao'].includes(st.etapa)) {
-      const depois=msgOriginal.split(/\b(?:quero|prefiro|pode ser|melhor|vou querer)\b/i).pop();
-      const dt=dataPorTexto(depois);
-      if (dt && dt!=='indisp' && dataEntregaValida(dt)) { st.dataEntrega=dt; st.etapa='confirmacao'; return response(`Trocado! 👍\n\n${resumo()}`); }
     }
   }
 }
 // cancelar no meio só quando não veio junto uma correção ("esquece, quero 3" já foi tratado acima)
-if (etapasPedido.has(st.etapa) && !negouCancelamento && !(/\b(quero|prefiro|pode ser)\b/.test(r26) && /\d|\b(uma|duas|dois|tres|quatro|cinco|hoje|amanha|terca|quinta|sabado)\b/.test(r26)) && (/\b(cancelar|desistir)\b/i.test(msg) || /\b(deixa pra la|deixa quieto|nao vou querer mais|nao quero mais|desisti|desisto|esquece|esquece isso|pode cancelar|nao precisa mais|mudei de ideia)\b/.test(r26))) {
+if (etapasPedido.has(st.etapa) && !negouCancelamento && !/cancelar altera/.test(r26) && /\b(cancela|cancelar|cancele|cancelem|cancelamento|desistir|desisto|desisti)\b/.test(r26) && !/\bcancela nao\b/.test(r26)) {
+  st=fresh('menu');
+  return response(`Pedido em andamento cancelado. Nenhum novo pedido foi registrado.\n\n${menu()}`);
+}
+if (etapasPedido.has(st.etapa) && !negouCancelamento && !ETAPAS_TEXTO.has(st.etapa) && !SIM_COM_RESTO32 && !(/\b(quero|prefiro|pode ser)\b/.test(r26) && /\d|\b(uma|duas|dois|tres|quatro|cinco|hoje|amanha|terca|quinta|sabado)\b/.test(r26)) && (/\b(cancelar|desistir)\b/i.test(msg) || /\b(deixa pra la|deixa quieto|nao vou querer mais|nao quero mais|desisti|desisto|esquece|esquece isso|pode cancelar|nao precisa mais|mudei de ideia)\b/.test(r26))) {
   st=fresh('menu');
   return response(`Pedido em andamento cancelado. Nenhum novo pedido foi registrado.\n\n${menu()}`);
 }
@@ -1534,11 +1808,12 @@ if (!etapasPedido.has(st.etapa) && st.etapa!=='data_pre' && (/\balterar\b.*\bped
 const ehSaudacao=/^(oi+|oie+|ola+|opa|eai|e ai|ei|hey|hello|bom dia|boa tarde|boa noite|boa|salve|oi bom dia|oi boa tarde|oi boa noite|ola bom dia|ola boa tarde|ola boa noite|bom dia tudo bem|boa tarde tudo bem|boa noite tudo bem|oi tudo bem|ola tudo bem|oi tudo bom|ola tudo bom|tudo bem|td bem|tudo bom|oi marta|ola marta|bom dia marta|boa tarde marta|boa noite marta|oi tudo certo|ola tudo certo|oi boa|ola boa|eai tudo bem|e ai tudo bem|bom dia tudo bom|boa tarde tudo bom|alo|alou|ola bom|oi ola)$/.test(r26raw);
 const ehObrigado=/^(obrigad[oa]|obg|obgd|brigad[oa]|valeu|vlw|muito obrigad[oa]|obrigad[oa] mesmo|obrigad[oa] marta|grat[oa]|agradeco|show|top|perfeito|otimo|massa|beleza|blz|ok|okay|ok obrigad[oa]|ta bom|ta|certo|entendi|combinado|joia|tmj|obrigado viu|obrigada viu|valeu viu|ok valeu|beleza obrigado|beleza obrigada|ok entendi|ta bom obrigado|ta bom obrigada|certinho|ta certinho|show de bola|sem problema|sem problemas|de nada|tranquilo|tranquila|suave|obrigado por tudo|obrigada por tudo|deus abencoe|amem|bom dia obrigado|boa noite obrigado)$/.test(r26raw) || (!r26raw && /\p{Extended_Pictographic}/u.test(msgOriginal) && (/[🙏👍👌❤💛💚💙🤝✅☑✔🥰😘]/u.test(msgOriginal) || !!stAntes26.ultimaMsg31)); // 07/11: emoji de saudação no começo mostra o menu
 const querChave=/\b(chave|pix)\b/.test(r26) && /\b(qual|manda|mandar|envia|enviar|passa|passar|me da|cade|onde|reenvia|reenviar|de novo|novamente|nao recebi|nao chegou|nao veio|nao apareceu|perdi|apaguei)\b/.test(r26);
-const jaPagou=/\b(ja paguei|paguei|fiz o pix|fiz pix|mandei o pix|ja mandei|transferi|comprovante|ja fiz|pix feito|pix enviado|pagamento feito|ta pago|esta pago|ja ta pago|ja esta pago)\b/.test(r26) && !/\b(como|onde|qual)\b/.test(r26);
+const naoPagou32=/\b(ainda nao|nao)\s+(?:paguei|fiz|mandei|consegui|transferi)\b|\b(?:depois|ja|vou|amanha)\s+(?:eu\s+)?(?:te\s+)?(?:mando|mandar|envio|enviar|pago|pagar|faco|fazer)\b/.test(r26);
+const jaPagou=!naoPagou32 && !/^(?:meu pedido |o pix |ja )?(?:ta|esta) pago$/.test(r26.replace(/^e /,'')+(msgOriginal.includes('?')?'':'!')) && /\b(ja paguei|paguei|acabei de pagar|acabei de fazer o pix|fiz o pix|fiz pix|mandei o pix|ja mandei o (?:pix|comprovante)|ja mandei$|transferi|comprovante|ja fiz|pix feito|pix enviado|pagamento feito|ta pago|esta pago|ja ta pago|ja esta pago)\b/.test(r26) && !/\b(como|onde|qual)\b/.test(r26);
 const querSaberChegada=/\b(quando chega|que horas chega|vai chegar|quando vem|previsao|que dia chega|quando entrega|que horas entrega|a que horas)\b/.test(r26);
 const ociosa=['menu','pos_pedido','precos','info_entrega'].includes(st.etapa);
 // ===== 31/10 — localização (link do Google Maps): vai junto do endereço para o entregador =====
-{ const mm=String(msgOriginal).match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*/i);
+{ const mm=String(msgOriginal).match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.(?:com?\.[a-z]{2}|[a-z]{2,3})\/maps|maps\.google\.(?:com?\.[a-z]{2}|[a-z]{2,3})(?=[\/?]|$))\S*/i);
   if (mm) {
     const link=mm[0].replace(/[),.;!?]+$/,'').replace(/,/g,'%2C').slice(0,300);
     const resto=String(msgOriginal).replace(mm[0],' ').replace(/\s+/g,' ').trim();
@@ -1556,6 +1831,27 @@ const ociosa=['menu','pos_pedido','precos','info_entrega'].includes(st.etapa);
       EXTRAS31.push({ para:'marta', texto:`📍 *Localização mandada por cliente*\n👤 ${String(d.pushName || up.nome || 'Cliente')} (${String(d.chatId || '').split('@')[0]})\n${link}${up.endereco ? `\n🏠 ${up.endereco}` : ''}` });
       return response(`Recebi a localização 📍 Já passei para a Marta mandar ao entregador. 😊`);
     } else if (st.etapa==='menu') return response(`Recebi a localização 📍 Quando fizer o pedido, é só mandar de novo na hora do endereço. 😊\n\n${menu()}`);
+  }
+}
+// 23/12 — telas de endereço, bairro e nome: o que não é o dado pedido não vira dado.
+if (['endereco','alter_endereco','bairro','alter_bairro','recebedor','alter_recebedor'].includes(st.etapa) && !(IA26_FEITA && IA26_USOU)) {
+  if (st.enderecoParcial && /endereco/.test(st.etapa)) {
+    const pn=r26.match(/^(?:(?:e|eh) )?(?:(?:o |a )?(?:numero|num|n|casa)(?: da casa)?(?: e| eh| é)? )(\d+[a-z]?)$/);
+    if (pn) { msg=pn[1]; msgOriginal=pn[1]; }
+    else if (/^(s ?\/? ?n|sn|sem numero|nao tem numero|nao tem|nao tem n)$/.test(r26)) { msg=msgOriginal=`${st.enderecoParcial}, s/n`; st.enderecoParcial=''; }
+  }
+  if (['bairro','recebedor'].includes(st.etapa)) {
+    const mr=msgOriginal.match(/^([\p{L}][\p{L}' .]{1,38}?)\s*[,;-]?\s+((?:(?:mas |mais |só |so |s[oó] entrega )?(?:depois|antes|a partir|ap[oó]s|at[eé]) (?:d?[aà]s?|de) ?\d.*|s[oó] chego.*))$/iu);
+    if (mr && !RECADO31.test(norm(mr[1])) && !/^(so|pode|entrega|entregar|e|chego|estou)$/.test(norm(mr[1]).split(' ').pop())) { st.obsEntrega=st.obsEntrega ? `${st.obsEntrega}; ${mr[2]}`.slice(0,200) : mr[2].slice(0,120); ANOT28=mr[2]; msg=msgOriginal=mr[1].trim(); d.message=msg; r26=limpar26(giria26(semPontuacao(msgOriginal))); }
+  }
+  if (st.etapa==='endereco' && (st.carrinho||[]).length===1) {
+    const me=msgOriginal.match(/^(.{3,60}?)[,;\s]+((?:rua|r\.|av\.?|avenida|travessa|estrada|alameda|pra[cç]a|rodovia)\s.+)$/i);
+    const mq=me && /\b(quero|na verdade|bandejas?|sao|muda|coloca|melhor)\b/.test(norm(me[1])) ? norm(me[1]).match(new RegExp(`\\b${NQ32}\\b(?!.*\\b${NQ32}\\b)`)) : null;
+    if (mq) { const n=vq32(mq[1]), max=estoqueMaximoPara(st.carrinho[0].codigo); if (n>=1 && n<=Math.min(999,Number(max)||999)) { st.carrinho[0].q=n; ANOT28=`${n} bandeja${n>1?'s':''}`; } msg=msgOriginal=me[2].trim(); d.message=msg; r26=limpar26(giria26(semPontuacao(msgOriginal))); }
+  }
+  if (!/^\d{1,5}[a-z]?$/i.test(msgOriginal) && !/, s\/n$/.test(msgOriginal)) {
+    const recado32=RECADO31.test(r26) && !/\b(pix|paguei|reais|esperando)\b/.test(r26) && !/\b(te mando|ja mando)\b/.test(r26);
+    if (!recado32) { const oc=outraCoisa32(); if (oc) return oc; }
   }
 }
 // ===== 31/10 — recado de entrega (vale também nas telas de nome e bairro) =====
@@ -1606,6 +1902,15 @@ if (!ETAPAS_TEXTO.has(st.etapa)) {
   // Pix: "pix", "a chave", "valor certo", "copia e cola" — depois do pedido manda a chave sozinha (fácil de copiar) e o valor.
   { const pixSo=/^(?:e |cade |manda |me manda |qual |qual e |passa |me passa )?(?:o |a )?(pix|chave|chave pix|chave do pix|pix por favor|chave por favor|o pix|a chave)$/.test(r26);
     const valorPix=/\b(valor certo|valor exato|valor certinho|com o valor|com valor|ja com o valor|copia e cola|copia cola|pix copia|qr ?code|qrcode|codigo pix|codigo do pix|codigo de pagamento)\b/.test(r26);
+    // 23/12 — mais de um pedido com Pix em aberto: usa o número citado ou pergunta qual.
+    if (!etapasPedido.has(st.etapa) && !jaPagou && !naoPagou32 && c.pixAtivo===true && c.pixCopiaECola===true) {
+      const pp=pixPendentes32(), ct=pedidoCitado32(), escolhendo=Boolean(st.pixQual32) && ct && /^\D{0,14}\d+\D{0,3}$/.test(msgOriginal);
+      if (pixSo || valorPix || querChave || escolhendo || (ct && /\b(pix|codigo|copia)\b/.test(r26))) {
+        st.pixQual32=false;
+        if (ct && pp.includes(ct)) return mandarPix32(ct);
+        if (pp.length>1) { st.pixQual32=true; return response(`Você tem ${pp.length} pedidos com Pix em aberto 😊 De qual você quer o código?\n\n${pp.map(p=>`• *#${p.numero_pedido}* — ${brl(Number(p.total_centavos))}`).join('\n')}`); }
+      }
+    }
     if ((pixSo || valorPix) && !jaPagou) {
       if (!(c.pixAtivo===true && String(c.chavePix ?? '').trim())) return response(`No momento o Pix não está disponível.${etapasPedido.has(st.etapa) ? `\n\n${promptAtual()}` : ''}`);
       if (etapasPedido.has(st.etapa) && st.etapa!=='confirmando') return response(`O Pix vai logo depois que você confirmar o pedido. 😊\n\n${promptAtual()}`);
@@ -1632,10 +1937,9 @@ if (!ETAPAS_TEXTO.has(st.etapa)) {
     if (st.etapa==='pos_pedido') { st=fresh('menu'); return response(menu()); }
     if (etapasPedido.has(st.etapa)) return response(`Oi! 😊 Vamos continuar seu pedido:\n\n${promptAtual()}`);
   }
-  if (jaPagou && Date.now()-Number(st.avisoPago29||0) > 10*60*1000) {
-    st.avisoPago29=Date.now(); const pa29=pedAberto31();
-    EXTRAS31.push({ para:'marta', texto:`💰 *Cliente diz que pagou*\n👤 ${String(d.pushName || 'Cliente')} (${String(d.chatId || '').split('@')[0]})\n${pa29 ? `🧾 Pedido *#${pa29.numero_pedido}*${Number(pa29.total_centavos)>0 ? ` — ${brl(Number(pa29.total_centavos))}` : ''}` : '🧾 Sem pedido aberto no sistema'}\n💬 "${String(d.message ?? '').trim().slice(0,120)}"\n_Confere no banco._` });
-  }
+  // 23/12 — "ainda não paguei": não avisa a Marta; se há Pix pendente, manda de novo.
+  if (naoPagou32 && /\b(pag\w*|pix|comprovante|transfer\w*)\b/.test(r26) && ociosa) { const pp=pixPendentes32(); if (/\b(de novo|manda|reenvia|novamente)\b/.test(r26) && !/\bmando\b/.test(r26) && pp.length===1 && c.pixCopiaECola===true) return mandarPix32(pp[0]); return response(`Sem problema 😊 Quando pagar, é só mandar o comprovante aqui.${pp.length ? ' Se precisar do código de novo, escreva *pix*.' : ''}`); }
+  if (jaPagou) avisoPagou32(pedidoCitado32());
   if (jaPagou && etapasPedido.has(st.etapa) && !pedAberto31()) return response(`Seu pedido ainda não foi fechado 😊 O Pix vai logo depois da confirmação. Se você já pagou adiantado, a Marta confere.\n\n${promptAtual()}`); // 07/11
   if (jaPagou) return response(`Obrigado! 🙏 A Marta confere o Pix e confirma por aqui. Se ainda não mandou, pode enviar o comprovante nesta conversa.${etapasPedido.has(st.etapa) ? `\n\n${promptAtual()}` : ''}`);
   if (querChave) {
@@ -1668,6 +1972,7 @@ if (!ETAPAS_TEXTO.has(st.etapa)) {
   // 31/10 — pedido inteiro numa mensagem ("manda 2 pra rua X 123, jd Y, em nome da Ana"): a IA lê, o robô confere e o cliente confirma.
   if (ociosa) {
     let q=qtdPedidoTexto(r26);
+    if (!q && QTD_DUVIDA32 && c.aceitarPedidos===true) { const rr=iniciarPedido(); try { const j=rr[0].json; if (j.acao==='responder' && st.etapa!=='menu') j.mensagem=`Só pra eu não errar 😊\n\n${j.mensagem}`; } catch {} return rr; }
     const F31=formPedido31();
     if (!q && F31 && F31.quantidade!=null) { const qi=Number(String(F31.quantidade).replace(/\D/g,'')); if (qi>=1 && qi<=999 && qtdEscrita31(qi) && String(qi)!==String(F31.numero ?? '').trim()) q=qi; }
     if (!IA26_FEITA && c.aceitarPedidos===true && c.iaFallback!==false && c.iaLeitora!==false && msgOriginal.length>=15 && msgOriginal.length<=400 && pareceEndereco31(msgOriginal) && (q || pareceQtd31(r26)) && !(q && enderecoRegra31(msgOriginal))) {
@@ -2002,9 +2307,9 @@ if (st.etapa==='bairro' || st.etapa==='alter_bairro') {
 }
 if (st.etapa==='bairro') {
   { const g29=guarda29('bairro'); if (g29) return g29; }
-  msg=String(msg).replace(/\p{Extended_Pictographic}|\uFE0F/gu,' ').replace(/^\s*(?:j[aá] falei|j[aá] disse|eu falei|é|e|o bairro (?:é|e)|bairro)(?:\s*[,:;-]\s*|\s+)(?=\S)/i,'').replace(/\s+/g,' ').trim(); // 07/11
+  msg=String(msg).replace(/\p{Extended_Pictographic}|\uFE0F/gu,' ').replace(/^\s*(?:j[aá] falei|j[aá] disse|eu falei|acho que (?:é|e)|acho que|é|e|o bairro (?:é|e)|bairro)(?:\s*[,:;-]\s*|\s+)(?=\S)/i,'').replace(/\s+/g,' ').trim(); // 07/11
   if (msg.length<2) return response(`Bairro inválido.\n\nQual é o bairro da entrega?`);
-  st.bairro=msg;
+  st.bairro=msg.slice(0,70);
   if (st.retornoDepoisEndereco==='resumo') {
     st.retornoDepoisEndereco='';
     st.etapa='confirmacao';
@@ -2040,7 +2345,8 @@ if (st.etapa==='recebedor' || st.etapa==='alter_recebedor') {
 if (st.etapa==='recebedor') {
   { const g29=guarda29('nome'); if (g29) return g29; }
   if (msg.length<2 || /^\d+$/.test(msg)) return response(`Nome inválido.\n\nQual é o nome de quem vai receber o pedido?`);
-  st.recebedor=msg;
+  if (/\d{4}/.test(msg)) { const p32=msg.split(/[,;(-]/)[0].trim(); if (!/\p{L}{2,}/u.test(p32) || /\d/.test(p32)) return response('Me diz só o *nome* de quem vai receber 😊'); msg=p32; }
+  st.recebedor=msg.slice(0,60);
   if (st.retornoDepoisRecebedor==='resumo') {
     st.retornoDepoisRecebedor='';
     st.etapa='confirmacao';
@@ -2083,6 +2389,8 @@ if (st.etapa==='data_entrega') {
   }
   const dtx=dataPorTexto(msgOriginal);
   if (dtx && dtx!=='indisp' && dataEntregaValida(dtx)) { st.dataEntrega=dtx; st.etapa='confirmacao'; return response(recadoNaData29()+resumo()); }
+  if (dtx==='indisp' && LONGE_DATA32) return response(`Ainda não consigo marcar para tão longe 😊 Por enquanto as datas são estas:\n\n${promptDataEntrega()}`);
+  if (!dtx && DIA_NEG32) return response(`Sem problema 😊 Qual dessas datas fica melhor?\n\n${promptDataEntrega()}`);
   if (dtx==='indisp') return response(`${/\bhoje\b/.test(r26) ? 'Hoje não tem mais entrega 😕' : 'Esse dia não tem entrega 😕'} Entregamos ${textoDiasEntrega()}.\n\n${promptDataEntrega()}`);
   if (/^(quando der|quando puder|o quanto antes|assim que der|o mais rapido possivel|o mais rapido|logo|rapido)$/.test(r26) && ops.length) { st.dataEntrega=ops[0]; st.etapa='confirmacao'; return response(resumo()); }
   if (SIM26.test(r26) || /^(pode ser|pode|ok|sim|beleza|certo)$/.test(r26)) return response(`Qual das datas? 😊\n\n${promptDataEntrega()}`);
@@ -2101,6 +2409,7 @@ if (st.etapa==='confirmacao') {
 
     const erros=validarCompleto();
     if (erros.length) {
+      if ((st.carrinho||[]).length && erros.some(x=>/ausente/.test(x))) { const pp=proximoPasso(); try { pp[0].json.mensagem=`Faltou só uma coisa 😊\n\n${pp[0].json.mensagem}`; } catch {} return pp; } // 23/12 — não perde o pedido
       st.etapa='menu';
       return response(`Não consegui confirmar porque faltaram dados: ${erros.join(', ')}.\n\n${menu()}`);
     }
@@ -2126,6 +2435,12 @@ if (st.etapa==='confirmacao') {
     st=fresh('menu');
     return response(`Pedido cancelado. Nenhum novo pedido foi registrado.\n\n${menu()}`);
   }
+  // 23/12 — "sim" com alguma coisa junto que o bot não tratou: pergunta em vez de fechar.
+  if (ADIAR32(r26)) return response(`Sem pressa 😊 O pedido só é fechado quando você confirmar.\n\n${resumo()}`);
+  if (/\b(reais|real|de graca|caro|cara|desconto|por \d+|r\$)\b/.test(r26)) return response(`O preço é o do resumo 😊 Para preço especial, digite *atendente* que a Marta responde.\n\n${resumo()}`);
+  if (/\b(cartao|dinheiro|debito|credito|metade|na entrega|boleto|fiado|quando chegar)\b/.test(r26) && soPix()) return response(`No momento aceitamos somente *Pix* 💳, e ele vai logo depois que você confirmar.\n\n${resumo()}`);
+  { const cp=String(msgOriginal).replace(/^\s*(?:sim|isso|ok|certo|t[aá] certo|pode|beleza)[\s,.!-]+/i,'').trim(); if (SIM_COM_RESTO32 && ehComplementoSolto(cp)) { anexarComplemento(cp); return response(`Anotei: *${cp}* 👍\n\n${resumo()}`); } }
+  if (SIM_COM_RESTO32 && msg!=='ia_conf') return response(`Só pra eu não errar 😊 Confere se está tudo certo. Se quiser mudar alguma coisa, escolha *2️⃣ Alterar dados*.\n\n${resumo()}`);
   if (msg==='ia_conf') return response(`Perfeito! Para confirmar o pedido, é só responder *1* 😊`);
   if (/^(nao|n|negativo|nao esta certo|nao ta certo|errado|ta errado|esta errado)$/.test(r26)) return response(`Sem problema 😊 Escolha *2️⃣ Alterar dados* ou *3️⃣ Cancelar*.\n\n${resumo()}`);
   if (/^(espera|espere|perai|pera|peraí|aguarda|aguarde|um momento|so um minuto|um minuto|ja volto|vou ver|deixa eu ver|calma|um instante)$/.test(r26)) return response(`Tudo bem, fico aguardando 😊 Quando quiser, responda *1* para confirmar.`);
@@ -2207,9 +2522,10 @@ if (st.etapa==='alterar_pre') {
   return response(`Não entendi 😅 Responda com o número de uma das opções.\n\n${alterMenu()}`);
 }
 if (st.etapa==='alter_endereco') {
-  const r=parseEndereco26(msg);
+  const r=parseEndereco26(limpaEnd32(msg)||msg);
   if (!r.ok && r.fora) { FORA29=r.fora; return response(r.erro); }
   if (!r.ok) return response(`❌ ${r.erro}\n\n${promptAtual()}`);
+  if (st.endereco && st.bairro) st.endAnt32={e:st.endereco,b:st.bairro}; // 23/12
   st.endereco=r.endereco;
   st.bairro=r.bairro || '';
   if (!st.bairro) {
@@ -2220,15 +2536,16 @@ if (st.etapa==='alter_endereco') {
 }
 if (st.etapa==='alter_bairro') {
   { const g29=guarda29('bairro'); if (g29) return g29; }
-  msg=String(msg).replace(/\p{Extended_Pictographic}|\uFE0F/gu,' ').replace(/^\s*(?:j[aá] falei|j[aá] disse|eu falei|é|e|o bairro (?:é|e)|bairro)(?:\s*[,:;-]\s*|\s+)(?=\S)/i,'').replace(/\s+/g,' ').trim(); // 07/11
+  msg=String(msg).replace(/\p{Extended_Pictographic}|\uFE0F/gu,' ').replace(/^\s*(?:j[aá] falei|j[aá] disse|eu falei|acho que (?:é|e)|acho que|é|e|o bairro (?:é|e)|bairro)(?:\s*[,:;-]\s*|\s+)(?=\S)/i,'').replace(/\s+/g,' ').trim(); // 07/11
   if (msg.length<2) return response(`Bairro inválido.\n\nQual é o bairro da entrega?`);
-  st.bairro=msg;
+  st.bairro=msg.slice(0,70);
   return proximoPasso();
 }
 if (st.etapa==='alter_recebedor') {
   { const g29=guarda29('nome'); if (g29) return g29; }
   if (msg.length<2 || /^\d+$/.test(msg)) return response(`Nome inválido.\n\n${promptAtual()}`);
-  st.recebedor=msg;
+  if (/\d{4}/.test(msg)) { const p32=msg.split(/[,;(-]/)[0].trim(); if (!/\p{L}{2,}/u.test(p32) || /\d/.test(p32)) return response('Me diz só o *nome* de quem vai receber 😊'); msg=p32; }
+  st.recebedor=msg.slice(0,60);
   return proximoPasso();
 }
 if (st.etapa==='alter_pagamento') {
