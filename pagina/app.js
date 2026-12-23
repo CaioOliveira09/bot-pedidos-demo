@@ -96,7 +96,7 @@
   }
 
   const SUGESTOES = {
-    endereco: ['Rua das Flores, 100, Centro', 'na verdade 3', 'menu'],
+    endereco: ['Rua das Flores, 100, Centro', 'só chego às 20h', 'na verdade 3', 'menu'],
     bairro: ['Centro'],
     recebedor: ['Ana, pode deixar na portaria', 'Ana'],
     confirmacao: ['sim', 'na verdade quero 5', 'esquece, quero sábado'],

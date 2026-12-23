@@ -1,5 +1,8 @@
 # Bot de pedidos pelo WhatsApp — demonstração
 
+[![testes](https://github.com/CaioOliveira09/bot-pedidos-demo/actions/workflows/testes.yml/badge.svg)](https://github.com/CaioOliveira09/bot-pedidos-demo/actions/workflows/testes.yml)
+[English summary](#english-summary)
+
 Motor de atendimento de um bot que **vende e agenda entregas pelo WhatsApp**, feito para um pequeno negócio real.
 Aqui está numa versão de demonstração: loja, cidade, pessoas e números são **fictícios** ("Granja Exemplo", em "Itaverde").
 
@@ -25,7 +28,7 @@ Dá para pedir só com números (1️⃣ 2️⃣ 3️⃣) ou escrevendo normalme
 - **Quantidade e estoque:** calcula o total e avisa se pedirem mais do que há disponível.
 - **Endereço:** separa rua, número, bairro e complemento; pede só o que faltou; aceita link do mapa; reconhece condomínio, local de trabalho e zona rural.
 - **Dia de entrega:** oferece só datas possíveis, respeitando os dias de entrega, o horário de corte e os dias bloqueados (feriado, folga).
-- **Recado para o entregador:** "Ana, pode deixar na portaria" vira nome **+** observação.
+- **Recado para o entregador:** "Ana, pode deixar na portaria" vira nome **+** observação. "Só chego às 20h" vira recado, mesmo quando o bot está pedindo o endereço.
 - **Resumo final:** nada é gravado sem o cliente conferir e confirmar.
 
 ### 3. Cobra por Pix
@@ -89,9 +92,23 @@ WhatsApp ── WAHA (API do WhatsApp) ── n8n (fluxos) ── este código (
 ```
 Este repositório contém **só o motor de atendimento** (`bot/det.js`, o código que roda dentro de um nó do n8n), um **simulador** que o executa fora do n8n e os **testes**.
 
+## Decisões do projeto
+
+**Regras primeiro, IA depois.** Um pedido errado custa uma viagem. Regras em código dão sempre a mesma resposta para a mesma mensagem, podem ser testadas e não custam nada por conversa. A IA fica para o que as regras não entendem, e o que ela devolve é conferido contra a mensagem original.
+
+**O bot não confirma pagamento.** Um comprovante pode ser falso ou de outro valor. Quando o cliente diz "paguei", quem confere no banco é uma pessoa.
+
+**Silêncio é melhor que resposta atrasada.** Se o servidor fica desligado e volta, o WhatsApp entrega tudo de uma vez. Responder "bom dia" a uma mensagem de ontem confunde mais do que ajuda, então mensagem com mais de 3 h espera uma pessoa liberar.
+
+**Na dúvida, perguntar.** Se sábado é dia 14 e o cliente escreve "quero 14 sabado", podem ser 14 bandejas ou o dia 14. O bot não adivinha: pergunta a quantidade.
+
+**Avisar cedo do pedido grande.** O aviso sai antes de o cliente confirmar, porque depois já é tarde para descobrir que falta estoque.
+
+**Todo erro encontrado vira teste.** Um exemplo: "só chego às 20h", dito na hora do endereço, era aceito como endereço, porque tinha um número. A correção veio com testes próprios (`testes/teste_recado_endereco.js`), que também conferem se endereços de verdade continuam passando.
+
 ## Rodar (Node 18+)
 ```
-npm test                       # 14 suítes + 1.000 clientes falsos
+npm test                       # 15 suítes + 1.000 clientes falsos
 cd simulador
 V=20 bash conv.sh S1 -- "quero 2 pra quinta" "na verdade 3" "Rua das Flores, 100, Centro" "Ana, pode deixar na portaria" 1
 node bot_cli.js S2 "quero 2 pra quinta" --hora 2026-11-10T10:00
@@ -106,6 +123,9 @@ Para abrir no computador: `npx serve .` na pasta do projeto.
 ## Testes
 - Suítes por assunto: endereço, datas, Pix, IA leitora, correções no meio do pedido, mensagens atrasadas…
 - `clientes_falsos.js`: gera milhares de conversas em 13 estilos (direto, informal, com erros de digitação, pedido inteiro numa mensagem, entrega no trabalho, zona rural…) e confere se o pedido gravado bate com a intenção do cliente.
+
+## English summary
+Order-taking engine of a WhatsApp chatbot built for a small egg-delivery business in Brazil. Customers can use numbered menus or write freely, including slang and typos. The bot builds the order, offers only valid delivery dates, generates a Pix payment code and hands the conversation over to a person when needed. Rules written in code make every decision; an LLM is used only to read confusing messages, and what it extracts is checked against the original text. This repository has the engine, a simulator, 15 test suites and [a page where you can chat with it](https://caiooliveira09.github.io/bot-pedidos-demo/) (in Portuguese). Store, city and people are fictional.
 
 ## Direitos
 Código publicado só para demonstração. **Todos os direitos reservados** — não há licença de uso, cópia ou redistribuição.

@@ -158,6 +158,23 @@ function horario29(t){
   return null;
 }
 // 07/11 — "sábado, deixa com o porteiro" / "quinta às 19h": guarda o recado junto com o dia.
+const RECADO31=/\b(depois d[ao]s?|antes d[ao]s?|a partir d[ao]s?|apos as|ate as|so (?:de|a|pela|no periodo da) (?:manha|tarde|noite)|(?:de|pela|no periodo da|periodo da) (?:manha|tarde|noite)|a tarde|deixa(?:r)? (?:o pedido |os ovos |as bandejas )?(?:no|na|com|na mao d[ao]) (?:o |a |os |as |minha |meu |um |uma )?(?:portao|portaria|vizinh[oa]|porteiro|zelador|caixa|garagem|janela|muro|grade)|toca(?:r)? (?:a )?campainha|interfone|bate(?:r)? palma|chama(?:r)? no portao|liga(?:r)? quando chegar|me liga quando|avisa(?:r)? quando chegar|tem cachorro|cachorro bravo|facilita|melhor horario|horario melhor|prefiro que|prefiro (?:de|a|pela) (?:manha|tarde)|nao tem ninguem|nao vai ter ninguem|vou estar (?:em casa|trabalhando|fora)|estarei (?:em casa|fora|trabalhando)|so tem gente|tem gente (?:em casa|a partir)|tenho [a-z ]{2,40} (?:as|a|ate as) \d{1,2}|vou sair|nao vou estar|nao estarei|so vou estar|so chego|chego (?:as|a partir))\b/;
+// 23/12 — recado que chega na tela do ENDEREÇO ("só chego às 20h", "deixa na portaria"): separa do endereço.
+// Só é recado o trecho sem nenhum sinal de endereço (rua, número que não seja hora, complemento, referência).
+function ehRecado32(t){
+  const n=giria26(semPontuacao(t));
+  if (!n || String(t).length>120 || String(t).includes('?')) return false;
+  if (!RECADO31.test(n) && !horario29(t)) return false;
+  const semHora=norm(t).replace(/\b\d{1,2}\s*(?::\s*\d{2}|h\s*\d{0,2}|hs|hrs|horas?)\b/g,' ').replace(/\b(as|das|pelas|ate|dos|apos)\s+\d{1,2}\b/g,' ');
+  if (/\d/.test(semHora)) return false;
+  if (/\b(rua|r|av|avenida|travessa|tv|estrada|alameda|rodovia|praca|largo|viela|sitio|chacara|fazenda|condominio|cond|edificio|predio|residencial|bairro|jardim|jd|vila|vl|parque|pq|centro)\b/.test(n)) return false;
+  return !temReferenciaLocal(t) && !ehComplementoSolto(t);
+}
+function separarRecado32(t){
+  const recados=[], resto=[];
+  for (const p of String(t ?? '').split(/\s*[,;\n]\s*|\s+-\s+/).map(x=>x.trim()).filter(Boolean)) (ehRecado32(p) ? recados : resto).push(p);
+  return {recado:recados.join(' / ').replace(/\s+/g,' ').slice(0,120), resto:resto.join(', ')};
+}
 function recadoNaData29(){
   if (!horario29(msgOriginal) && !/\b(deixa|deixar|deixe|portaria|porteiro|portao|vizinh\w*|campainha|interfone|chego|chegar|so estou|nao estou|ninguem)\b/.test(r26)) return '';
   const obs=String(msgOriginal).replace(/\s+/g,' ').trim().slice(0,120);
@@ -1111,6 +1128,9 @@ function qtdPedidoTexto(r){
     if (x) { const v=Number(x[1]||x[2]||x[3]); if (v>=1 && v<=999) return v; } }
   let m=String(r||'').match(/\b(\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s*(?:bandejas?|cartelas?|caixas?|pentes?)\b/);
   if(!m) m=String(r||'').match(/^(?:quero|queria|vou querer|manda|me manda|me ve|pode mandar|preciso de|gostaria de)\s+(\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)(?:\s+(?:pra|para|na|no|pro|ate|de)\s+(?:hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem)(?:\s*feira)?)?$/); // 10/11: "quero 2 pra quinta"
+  // 23/12 — "quero 2 sabado", sem o "pra". Se o número for o dia do mês dessa entrega ("quero 14 sabado"), não adivinha: pergunta a quantidade.
+  if(!m) { const s32=String(r||'').match(/^(?:quero|queria|vou querer|manda|me manda|me ve|pode mandar|preciso de|gostaria de)\s+(\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem)(?:\s*feira)?$/);
+    if (s32) { const o32=odInfo(dataPorTexto(r)); if (!o32 || Number(o32.dd)!==Number(s32[1])) m=s32; } }
   if(!m) return null;
   const n=Number(/^\d+$/.test(m[1]) ? m[1] : NUM_PALAVRA[m[1]]);
   return Number.isInteger(n) && n>=1 && n<=999 ? n : null;
@@ -1242,6 +1262,7 @@ function pedidoRapido(q, F31=null){
   const extras=[];
   const dtx=dataPorTexto(msgOriginal);
   if (dtx && dtx!=='indisp' && dataEntregaValida(dtx)) { st.dataEntrega=dtx; extras.push(`📅 ${odRotulo(odInfo(dtx))}`); }
+  else if (dtx==='indisp') extras.push('📅 Nesse dia não tem entrega 😕 Você escolhe outro daqui a pouco.'); // 23/12
   const em=msgOriginal.match(/\b((?:rua|r\.|av\.?|avenida|travessa|tv\.?|estrada|alameda|praca|praça|rodovia|viela|largo)\s+[^\n]{4,160})/i);
   if (em) {
     let cand=em[1].replace(/[,.;\s]+(?:em nome d[eoa]|nome|quem (?:vai )?recebe|recebedor)\b[\s\S]*$/i,'').trim();
@@ -1510,7 +1531,7 @@ const ociosa=['menu','pos_pedido','precos','info_entrega'].includes(st.etapa);
 }
 // ===== 31/10 — recado de entrega (vale também nas telas de nome e bairro) =====
   // Recado de entrega ("depois das 10h facilita", "pode deixar no portão"): anota para o entregador / avisa a Marta.
-  { const obsRe=/\b(depois d[ao]s?|antes d[ao]s?|a partir d[ao]s?|apos as|ate as|so (?:de|a|pela|no periodo da) (?:manha|tarde|noite)|(?:de|pela|no periodo da|periodo da) (?:manha|tarde|noite)|a tarde|deixa(?:r)? (?:o pedido |os ovos |as bandejas )?(?:no|na|com|na mao d[ao]) (?:o |a |os |as |minha |meu |um |uma )?(?:portao|portaria|vizinh[oa]|porteiro|zelador|caixa|garagem|janela|muro|grade)|toca(?:r)? (?:a )?campainha|interfone|bate(?:r)? palma|chama(?:r)? no portao|liga(?:r)? quando chegar|me liga quando|avisa(?:r)? quando chegar|tem cachorro|cachorro bravo|facilita|melhor horario|horario melhor|prefiro que|prefiro (?:de|a|pela) (?:manha|tarde)|nao tem ninguem|nao vai ter ninguem|vou estar (?:em casa|trabalhando|fora)|estarei (?:em casa|fora|trabalhando)|so tem gente|tem gente (?:em casa|a partir)|tenho [a-z ]{2,40} (?:as|a|ate as) \d{1,2}|vou sair|nao vou estar|nao estarei|so vou estar|so chego|chego (?:as|a partir))\b/;
+  { const obsRe=RECADO31;
     const etapaObs=st.etapa==='pos_pedido' || (['menu','info_entrega','precos'].includes(st.etapa) && Boolean(pedAberto31())) || (etapasPedido.has(st.etapa) && !['confirmando','repetir','repetir_indisponivel','endereco_opcao','endereco','alter_endereco','troco','alter_troco'].includes(st.etapa));
     if (etapaObs && obsRe.test(r26) && !querSaberChegada && msgOriginal.length<=200 && !dataPorTexto(msgOriginal) && !/^\d+$/.test(msg)) {
       const obs=msgOriginal.replace(/[\n\r]+/g,' ').replace(/[,;]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
@@ -1896,6 +1917,20 @@ if (st.etapa==='endereco_opcao') {
 if (ETAPAS_TEXTO.has(st.etapa) && etapasPedido.has(st.etapa) && /^(?:quero |queria |preciso |da pra |posso )?(mudar|alterar|trocar|corrigir)\b/.test(r26)) {
   if (/\b(quantidade|bandeja|bandejas|produto|itens)\b/.test(r26) && (st.carrinho||[]).length) { st.carrinho=[]; st.produtoPendente=''; st.etapa='produto'; return response(produtos()); }
   if (/\b(dia|data)\b/.test(r26)) { st.dataEntrega=''; return response(`Sem problema! Você escolhe o dia logo antes do resumo 😊\n\n${promptAtual()}`); }
+}
+// 23/12 — recado junto (ou no lugar) do endereço: guarda para o entregador e segue só com o endereço.
+if (st.etapa==='endereco' || st.etapa==='alter_endereco') {
+  const rec=separarRecado32(d.message).recado;
+  if (rec) {
+    st.obsEntrega = st.obsEntrega && !norm(st.obsEntrega).includes(norm(rec)) ? `${st.obsEntrega}; ${rec}`.slice(0,200) : rec;
+    const resto=separarRecado32(msgOriginal).resto;
+    if (!resto) {
+      const nota=`Anotado! 📝 Vou avisar o entregador: _${rec}_\n\n`;
+      if (st.etapa==='alter_endereco' && st.endereco) { aplicarObs31(); st.etapa='confirmacao'; return response(nota+resumo()); }
+      return response(nota+(st.enderecoParcial ? `Anotei até agora: *${st.enderecoParcial}*. Falta o *número* da casa 😉` : promptAtual()));
+    }
+    msg=resto; msgOriginal=resto; ANOT28=rec;
+  }
 }
 // 27/10 — telas de texto: se a mensagem não for "limpa", a IA lê primeiro (uma vez por mensagem).
 if (!IA26_FEITA && c.iaFallback !== false && c.iaLeitora !== false && TEXTO_IA26.has(st.etapa) && msgOriginal.length>=3 && msgOriginal.length<=400) {
