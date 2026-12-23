@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peça ovos para este bot</title>
+<meta name="description" content="Demonstração de um bot de pedidos pelo WhatsApp. Converse com ele direto no navegador.">
+<meta property="og:title" content="Peça ovos para este bot">
+<meta property="og:description" content="Demonstração de um bot de pedidos pelo WhatsApp. Converse com ele direto no navegador.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c6 0 10 9 10 15a10 10 0 0 1-20 0C6 12 10 3 16 3z' fill='%23fff' stroke='%231d2b44' stroke-width='2'/%3E%3Ccircle cx='16' cy='19' r='5' fill='%23f7b21b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="pagina/estilo.css">
+</head>
+<body>
+<main>
+  <header class="intro">
+    <h1>Peça ovos para este bot</h1>
+    <p>Ele vende e agenda entregas pelo WhatsApp de um pequeno negócio. Aqui, o mesmo motor de atendimento roda no seu navegador.</p>
+    <p class="miudo">A loja, a cidade e o Pix são fictícios. Nenhuma mensagem sai desta página.</p>
+    <p class="links"><a href="https://github.com/CaioOliveira09/bot-pedidos-demo">Ver o código no GitHub</a></p>
+  </header>
+
+  <section class="conversa" aria-label="Conversa com o bot">
+    <div class="topo">
+      <svg class="avatar" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#f7b21b"/><path d="M20 8c6 0 9.5 8 9.5 14a9.5 9.5 0 0 1-19 0C10.5 16 14 8 20 8z" fill="#fff"/></svg>
+      <div class="quem"><strong>Granja Exemplo</strong><span id="situacao">carregando</span></div>
+      <button type="button" id="recomecar">Recomeçar</button>
+    </div>
+    <div id="mensagens" role="log" aria-live="polite" tabindex="0" aria-label="Mensagens"></div>
+    <div id="sugestoes" role="group" aria-label="Sugestões de mensagem"></div>
+    <form id="escrever" autocomplete="off">
+      <label for="texto" class="oculto">Mensagem</label>
+      <input id="texto" type="text" maxlength="300" placeholder="Escreva como você falaria" enterkeyhint="send" disabled>
+      <button type="submit" disabled>Enviar</button>
+    </form>
+  </section>
+
+  <aside class="lado">
+    <section class="comanda" aria-labelledby="t-comanda">
+      <h2 id="t-comanda">O que o bot já anotou</h2>
+      <div id="comanda"></div>
+    </section>
+    <section class="avisos" aria-labelledby="t-avisos">
+      <h2 id="t-avisos">Avisos para a Marta, dona da granja</h2>
+      <div id="avisos"></div>
+    </section>
+  </aside>
+</main>
+<script src="pagina/motor.js"></script>
+<script src="pagina/app.js"></script>
+</body>
+</html>

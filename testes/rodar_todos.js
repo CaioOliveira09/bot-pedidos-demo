@@ -1,5 +1,5 @@
 // Roda todas as suites com o codigo atual de bot/det.js. Saida 1 se qualquer coisa falhar.
-// Uso: npm test            (13 suites + 1000 clientes falsos)
+// Uso: npm test            (14 suites + 1000 clientes falsos)
 //      npm test -- --rapido (so as suites)
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process'), crypto = require('crypto');
 const RAIZ = path.join(__dirname, '..');
@@ -13,7 +13,7 @@ const no = j.nodes.find(n => n.name === 'Atendimento determinístico do cliente'
 if (!no) { console.log('ERRO: no "Atendimento determinístico do cliente" nao encontrado'); process.exit(1); }
 no.parameters.jsCode = det; fs.writeFileSync(sub01, JSON.stringify(j));
 console.log('bot/det.js sha256 ' + crypto.createHash('sha256').update(det).digest('hex').slice(0, 16));
-const SUITES = ['teste_28', 'teste_30', 'teste_31', 'teste_31b', 'teste_ent', 'teste_ent2', 'teste_ia', 'teste_leitora', 'teste_pix', 'teste_unico', 'teste_silencio', 'teste_10_11', 'teste_atrasada'];
+const SUITES = ['teste_28', 'teste_30', 'teste_31', 'teste_31b', 'teste_ent', 'teste_ent2', 'teste_ia', 'teste_leitora', 'teste_pix', 'teste_unico', 'teste_silencio', 'teste_10_11', 'teste_atrasada', 'teste_pagina'];
 let falhou = 0;
 for (const s of SUITES) {
   const r = spawnSync(process.execPath, [path.join(__dirname, s + '.js'), TMP], { cwd: RAIZ, encoding: 'utf8', timeout: 600000 });

@@ -3,6 +3,10 @@
 Motor de atendimento de um bot que **vende e agenda entregas pelo WhatsApp**, feito para um pequeno negócio real.
 Aqui está numa versão de demonstração: loja, cidade, pessoas e números são **fictícios** ("Granja Exemplo", em "Itaverde").
 
+**[▶ Conversar com o bot no navegador](https://caiooliveira09.github.io/bot-pedidos-demo/)** (sem instalar nada)
+
+[![Página de demonstração: a conversa com o bot, o pedido sendo anotado e os avisos para a dona](pagina/print.png)](https://caiooliveira09.github.io/bot-pedidos-demo/)
+
 ## O que o bot faz
 
 ### 1. Conversa do jeito que o cliente escreve
@@ -87,12 +91,17 @@ Este repositório contém **só o motor de atendimento** (`bot/det.js`, o códig
 
 ## Rodar (Node 18+)
 ```
-npm test                       # 13 suítes + 1.000 clientes falsos
+npm test                       # 14 suítes + 1.000 clientes falsos
 cd simulador
 V=20 bash conv.sh S1 -- "quero 2 pra quinta" "na verdade 3" "Rua das Flores, 100, Centro" "Ana, pode deixar na portaria" 1
 node bot_cli.js S2 "quero 2 pra quinta" --hora 2026-11-10T10:00
 ```
 O simulador não manda mensagem nenhuma: sem WhatsApp, sem n8n, sem IA paga (a IA é simulada como "não entendeu").
+
+## Página de demonstração
+`index.html` + `pagina/` rodam o **mesmo** `bot/det.js` no navegador. O que no projeto real fica em outros fluxos (gravar o pedido, cancelar, avisar a dona) é simulado em memória, só naquela aba. A IA fica desligada e o Pix usa uma chave fictícia.
+
+Para abrir no computador: `npx serve .` na pasta do projeto.
 
 ## Testes
 - Suítes por assunto: endereço, datas, Pix, IA leitora, correções no meio do pedido, mensagens atrasadas…
